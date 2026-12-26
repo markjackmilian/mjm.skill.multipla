@@ -321,5 +321,162 @@ class ReadResultsTest(RepoCase):
             t.read_xcresult_json(self.repo)
 
 
+class MatrixTest(RepoCase):
+    def cells(self):
+        return {scenario.id: cells for scenario, cells in t.build_matrix(self.repo).rows}
+
+    def test_all_green(self):
+        self.green_repo()
+        self.assertTrue(t.build_matrix(self.repo).ok)
+        self.assertEqual(self.cells()["SC-002"], {"ios": t.PASS, "android": t.PASS})
+
+    def test_missing_test_on_one_platform(self):
+        self.green_repo()
+        self.android_tests("@Test\nfun sc001_appLaunches() {}\n")
+        self.assertEqual(self.cells()["SC-002"], {"ios": t.PASS, "android": t.MISSING})
+        self.assertFalse(t.build_matrix(self.repo).ok)
+
+    def test_failed_test(self):
+        self.green_repo()
+        self.ios_results({"test_SC001_appLaunches": "Passed", "test_SC002_addItem": "Failed"})
+        self.assertEqual(self.cells()["SC-002"], {"ios": t.FAIL, "android": t.PASS})
+        self.assertFalse(t.build_matrix(self.repo).ok)
+
+    def test_test_without_result_is_not_run(self):
+        self.green_repo()
+        self.android_results({"sc001_appLaunches": "pass"})
+        self.assertEqual(self.cells()["SC-002"], {"ios": t.PASS, "android": t.NOT_RUN})
+        self.assertFalse(t.build_matrix(self.repo).ok)
+
+    def test_restricted_scenario_is_not_applicable_elsewhere(self):
+        self.green_repo()
+        self.feature("### SC-007 Rotazione\n- Piattaforme: android\n", name="F-002-rotazione.md")
+        self.android_tests(
+            ANDROID_TESTS + "\nclass RotationTest {\n    @Test\n    fun sc007_rotation() {\n    }\n}\n"
+        )
+        self.android_results(
+            {"sc001_appLaunches": "pass", "sc002_addItem": "pass", "sc007_rotation": "pass"}
+        )
+        self.assertEqual(
+            self.cells()["SC-007"], {"ios": t.NOT_APPLICABLE, "android": t.PASS}
+        )
+        self.assertTrue(t.build_matrix(self.repo).ok)
+
+    def test_test_of_unknown_scenario_is_an_orphan(self):
+        self.green_repo()
+        self.ios_tests(
+            IOS_TESTS + "\nfinal class Old: XCTestCase {\n    func test_SC099_removed() {}\n}\n"
+        )
+        matrix = t.build_matrix(self.repo)
+        self.assertEqual(matrix.orphans, {"ios": ["test_SC099_removed"], "android": []})
+        self.assertFalse(matrix.ok)
+
+    def test_test_of_non_applicable_scenario_is_an_orphan(self):
+        self.green_repo()
+        self.feature("### SC-007 Rotazione\n- Piattaforme: android\n", name="F-002-rotazione.md")
+        self.ios_tests(
+            IOS_TESTS + "\nfinal class Rot: XCTestCase {\n    func test_SC007_rotation() {}\n}\n"
+        )
+        self.assertEqual(t.build_matrix(self.repo).orphans["ios"], ["test_SC007_rotation"])
+
+    def test_only_active_platforms_are_columns(self):
+        self.green_repo()
+        self.config(platforms={"ios": CONFIG["platforms"]["ios"]})
+        matrix = t.build_matrix(self.repo)
+        self.assertEqual([p.key for p in matrix.platforms], ["ios"])
+        self.assertEqual(self.cells()["SC-001"], {"ios": t.PASS})
+
+    def test_unknown_platform_is_an_error(self):
+        self.green_repo()
+        self.config(platforms={"windows": {}})
+        with self.assertRaises(t.TraceError) as raised:
+            t.build_matrix(self.repo)
+        self.assertIn("windows", str(raised.exception))
+
+    def test_restriction_to_unknown_platform_is_an_error(self):
+        self.green_repo()
+        self.feature("### SC-007 Rotazione\n- Piattaforme: andriod\n", name="F-002-rotazione.md")
+        with self.assertRaises(t.TraceError) as raised:
+            t.build_matrix(self.repo)
+        self.assertIn("SC-007", str(raised.exception))
+        self.assertIn("andriod", str(raised.exception))
+
+    def test_empty_restriction_is_an_error(self):
+        self.green_repo()
+        self.feature("### SC-007 Rotazione\n- Piattaforme: ,\n", name="F-002-rotazione.md")
+        with self.assertRaises(t.TraceError) as raised:
+            t.build_matrix(self.repo)
+        self.assertIn("SC-007", str(raised.exception))
+
+
+class CliTest(RepoCase):
+    def run_cli(self):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = t.main([str(self.repo)])
+        return code, out.getvalue(), err.getvalue()
+
+    def report(self):
+        return (self.repo / "trace" / "report.md").read_text(encoding="utf-8")
+
+    def test_green_exits_zero_and_writes_the_report(self):
+        self.green_repo()
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 0)
+        self.assertIn("| Scenario | iOS | Android |", self.report())
+        self.assertIn("| SC-002 Aggiungere un elemento | passa | passa |", self.report())
+        self.assertIn("**Risultato: allineato**", self.report())
+        self.assertIn("| SC-002 Aggiungere un elemento | passa | passa |", out)
+
+    def test_misaligned_exits_one(self):
+        self.green_repo()
+        self.android_results({"sc001_appLaunches": "pass", "sc002_addItem": "fail"})
+        code, _, _ = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn("| SC-002 Aggiungere un elemento | passa | fallisce |", self.report())
+        self.assertIn("**Risultato: non allineato**", self.report())
+
+    def test_orphans_are_listed(self):
+        self.green_repo()
+        self.ios_tests(
+            IOS_TESTS + "\nfinal class Old: XCTestCase {\n    func test_SC099_removed() {}\n}\n"
+        )
+        code, _, _ = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn("## Test senza scenario", self.report())
+        self.assertIn("- iOS: `test_SC099_removed`", self.report())
+
+    def test_english_labels(self):
+        self.green_repo()
+        self.config(spec_language="en")
+        self.run_cli()
+        self.assertIn("| SC-001 L'app si avvia | pass | pass |", self.report())
+        self.assertIn("**Result: aligned**", self.report())
+
+    def test_unknown_language_falls_back_to_english(self):
+        self.green_repo()
+        self.config(spec_language="fr")
+        self.run_cli()
+        self.assertIn("**Result: aligned**", self.report())
+
+    def test_pipe_in_title_is_escaped(self):
+        self.green_repo()
+        self.feature("### SC-001 A | B\n### SC-002 Altro\n")
+        self.run_cli()
+        self.assertIn("| SC-001 A \\| B |", self.report())
+
+    def test_missing_config_exits_two(self):
+        self.feature()
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 2)
+        self.assertIn("multinative.json", err)
+
+    def test_no_scenarios_exits_two(self):
+        self.config()
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 2)
+        self.assertIn("no scenarios", err)
+
+
 if __name__ == "__main__":
     unittest.main()

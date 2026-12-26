@@ -189,3 +189,172 @@ def find_tests(repo: Path, platform: Platform) -> Dict[str, Optional[str]]:
             scenario = TEST_SCENARIO_ID.search(name)
             tests[name] = "SC-" + scenario.group(1) if scenario else None
     return tests
+
+
+def load_config(repo: Path) -> dict:
+    path = repo / "multinative.json"
+    if not path.is_file():
+        raise TraceError("multinative.json not found in %s" % repo)
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise TraceError("multinative.json is not valid JSON: %s" % error)
+
+
+def active_platforms(config: dict) -> List[Platform]:
+    keys = list(config.get("platforms", {}))
+    if not keys:
+        raise TraceError("multinative.json lists no platforms")
+    unknown = [key for key in keys if key not in PLATFORMS]
+    if unknown:
+        raise TraceError("unknown platform in multinative.json: %s" % ", ".join(unknown))
+    return [PLATFORMS[key] for key in keys]
+
+
+def applies(scenario: Scenario, platform_key: str) -> bool:
+    return scenario.platforms is None or platform_key in scenario.platforms
+
+
+def cell_status(
+    scenario: Scenario, platform_key: str, test_names: List[str], results: Dict[str, str]
+) -> str:
+    if not applies(scenario, platform_key):
+        return NOT_APPLICABLE
+    if not test_names:
+        return MISSING
+    outcomes = [results.get(name, NOT_RUN) for name in test_names]
+    if FAIL in outcomes:
+        return FAIL
+    if NOT_RUN in outcomes:
+        return NOT_RUN
+    return PASS
+
+
+@dataclass
+class Matrix:
+    platforms: List[Platform]
+    rows: List[Tuple[Scenario, Dict[str, str]]]
+    orphans: Dict[str, List[str]]
+
+    @property
+    def ok(self) -> bool:
+        cells_ok = all(
+            status in (PASS, NOT_APPLICABLE)
+            for _, cells in self.rows
+            for status in cells.values()
+        )
+        return cells_ok and not any(self.orphans.values())
+
+
+def check_restrictions(scenarios: List[Scenario]) -> None:
+    """Reject restrictions that would silently make a scenario apply nowhere."""
+    for scenario in scenarios:
+        if scenario.platforms is None:
+            continue
+        if not scenario.platforms:
+            raise TraceError("%s has an empty platform restriction" % scenario.id)
+        unknown = sorted(scenario.platforms - set(PLATFORMS))
+        if unknown:
+            raise TraceError(
+                "%s is restricted to an unknown platform: %s" % (scenario.id, ", ".join(unknown))
+            )
+
+
+def build_matrix(repo: Path) -> Matrix:
+    platforms = active_platforms(load_config(repo))
+    scenarios = parse_scenarios(repo)
+    if not scenarios:
+        raise TraceError("no scenarios found in spec/features")
+    check_restrictions(scenarios)
+    known = {scenario.id: scenario for scenario in scenarios}
+    rows: List[Tuple[Scenario, Dict[str, str]]] = [(scenario, {}) for scenario in scenarios]
+    orphans: Dict[str, List[str]] = {}
+    for platform in platforms:
+        results = platform.read_results(repo)
+        tests_of: Dict[str, List[str]] = {}
+        orphans[platform.key] = []
+        for name, scenario_id in sorted(find_tests(repo, platform).items()):
+            scenario = known.get(scenario_id) if scenario_id else None
+            if scenario is None or not applies(scenario, platform.key):
+                orphans[platform.key].append(name)
+            else:
+                tests_of.setdefault(scenario.id, []).append(name)
+        for scenario, cells in rows:
+            cells[platform.key] = cell_status(
+                scenario, platform.key, tests_of.get(scenario.id, []), results
+            )
+    return Matrix(platforms=platforms, rows=rows, orphans=orphans)
+
+
+LABELS = {
+    "en": {
+        "title": "Traceability",
+        "scenario": "Scenario",
+        PASS: "pass",
+        FAIL: "fail",
+        MISSING: "missing",
+        NOT_RUN: "not run",
+        NOT_APPLICABLE: "not applicable",
+        "orphans": "Tests without a scenario",
+        "aligned": "Result: aligned",
+        "misaligned": "Result: not aligned",
+    },
+    "it": {
+        "title": "Tracciabilità",
+        "scenario": "Scenario",
+        PASS: "passa",
+        FAIL: "fallisce",
+        MISSING: "manca",
+        NOT_RUN: "non eseguito",
+        NOT_APPLICABLE: "non applicabile",
+        "orphans": "Test senza scenario",
+        "aligned": "Risultato: allineato",
+        "misaligned": "Risultato: non allineato",
+    },
+}
+
+
+def render(matrix: Matrix, language: str) -> str:
+    labels = LABELS.get(language, LABELS["en"])
+    lines = ["# " + labels["title"], ""]
+    lines.append(
+        "| " + " | ".join([labels["scenario"]] + [p.label for p in matrix.platforms]) + " |"
+    )
+    lines.append("|" + "---|" * (len(matrix.platforms) + 1))
+    for scenario, cells in matrix.rows:
+        name = ("%s %s" % (scenario.id, scenario.title)).replace("|", "\\|")
+        statuses = [labels[cells[p.key]] for p in matrix.platforms]
+        lines.append("| " + " | ".join([name] + statuses) + " |")
+    if any(matrix.orphans.values()):
+        lines += ["", "## " + labels["orphans"]]
+        for platform in matrix.platforms:
+            for name in matrix.orphans[platform.key]:
+                lines.append("- %s: `%s`" % (platform.label, name))
+    lines += ["", "**%s**" % labels["aligned" if matrix.ok else "misaligned"], ""]
+    return "\n".join(lines)
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Write trace/report.md for a multinative app repository."
+    )
+    parser.add_argument(
+        "repo", nargs="?", default=".", help="app repository (default: current directory)"
+    )
+    args = parser.parse_args(argv)
+    repo = Path(args.repo).resolve()
+    try:
+        matrix = build_matrix(repo)
+        report = render(matrix, str(load_config(repo).get("spec_language", "en")))
+    except TraceError as error:
+        print("traceability: %s" % error, file=sys.stderr)
+        return 2
+    output = repo / "trace" / "report.md"
+    output.parent.mkdir(exist_ok=True)
+    output.write_text(report, encoding="utf-8")
+    print(report)
+    return 0 if matrix.ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
