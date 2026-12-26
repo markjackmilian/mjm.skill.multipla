@@ -1,0 +1,66 @@
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import scaffold as s  # noqa: E402
+import traceability as t  # noqa: E402
+
+LANGUAGES = ["en", "it"]
+PLACEHOLDER = re.compile(r"__[A-Z][A-Z_]*[A-Z]__")
+KNOWN = {"__APP_NAME__", "__APP_TARGET__", "__PACKAGE_PATH__"} | {
+    placeholder for fields in s.PLATFORM_FIELDS.values() for placeholder in fields.values()
+}
+HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
+
+
+class SpecTemplatesTest(unittest.TestCase):
+    def test_every_language_has_the_same_files(self):
+        for language in LANGUAGES:
+            root = s.TEMPLATES / "spec" / language
+            self.assertTrue((root / "product.md").is_file(), language)
+            self.assertTrue((root / "brand" / "tokens.json").is_file(), language)
+            self.assertEqual(len(list((root / "features").glob("F-001-*.md"))), 1, language)
+
+    def test_tokens_are_complete(self):
+        for language in LANGUAGES:
+            path = s.TEMPLATES / "spec" / language / "brand" / "tokens.json"
+            tokens = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(tokens["name"], "__APP_NAME__")
+            self.assertEqual(tokens["typography"]["family"], "system")
+            for color in ["primary", "onPrimary", "background", "text"]:
+                for mode in ["light", "dark"]:
+                    self.assertRegex(tokens["colors"][color][mode], HEX, "%s %s" % (color, mode))
+
+    def test_each_language_defines_only_the_launch_scenario(self):
+        for language in LANGUAGES:
+            with tempfile.TemporaryDirectory() as tmp:
+                shutil.copytree(str(s.TEMPLATES / "spec" / language), str(Path(tmp) / "spec"))
+                scenarios = t.parse_scenarios(Path(tmp))
+                self.assertEqual([scenario.id for scenario in scenarios], ["SC-001"], language)
+                feature = next((Path(tmp) / "spec" / "features").glob("*.md"))
+                self.assertIn("`app.root`", feature.read_text(encoding="utf-8"))
+
+
+class PlaceholdersTest(unittest.TestCase):
+    def test_templates_use_only_known_placeholders(self):
+        for path in sorted(s.TEMPLATES.rglob("*")):
+            if path.is_dir():
+                continue
+            found = set(PLACEHOLDER.findall(path.relative_to(s.TEMPLATES).as_posix()))
+            try:
+                found |= set(PLACEHOLDER.findall(path.read_text(encoding="utf-8")))
+            except UnicodeDecodeError:
+                pass
+            self.assertEqual(found - KNOWN, set(), str(path))
+
+
+if __name__ == "__main__":
+    unittest.main()
