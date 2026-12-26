@@ -49,18 +49,14 @@ class AgentsTest(unittest.TestCase):
 class SkillsTest(unittest.TestCase):
     SKILLS = ["init", "status", "feature", "fix"]
 
-    def existing(self):
-        return [name for name in self.SKILLS if (ROOT / "skills" / name / "SKILL.md").is_file()]
-
     def test_frontmatter(self):
-        self.assertTrue(self.existing())
-        for name in self.existing():
+        for name in self.SKILLS:
             fields = frontmatter(ROOT / "skills" / name / "SKILL.md")
             self.assertEqual(fields["name"], name)
             self.assertTrue(fields["description"].startswith("Use when"), name)
 
     def test_scripts_are_called_through_the_plugin_root(self):
-        for name in self.existing():
+        for name in self.SKILLS:
             text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
             for script in re.findall(r"\S*(?:traceability|scaffold)\.py", text):
                 self.assertEqual(
@@ -70,7 +66,7 @@ class SkillsTest(unittest.TestCase):
                 )
 
     def test_every_skill_runs_the_traceability_check(self):
-        for name in self.existing():
+        for name in self.SKILLS:
             text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
             self.assertIn("${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py", text, name)
 

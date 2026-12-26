@@ -21,14 +21,14 @@ Report whether every acceptance scenario has a passing test on every platform it
 
 4. Show the matrix it prints. It is also saved in `trace/report.md`.
 
-5. Explain each problem and what fixes it:
+5. Explain each problem and what fixes it. The matrix labels follow `spec_language`; in Italian they are, in the order of the table, `manca`, `fallisce`, `non eseguito` and `Test senza scenario`.
 
    | Status | Meaning | Next step |
    |---|---|---|
-   | missing | The scenario has no test on that platform | `/multinative:feature` for that scenario |
+   | missing | The scenario has no test on that platform | `/multinative:feature`, which offers to realign the repository before anything else |
    | fail | The test exists and fails | `/multinative:fix` |
-   | not run | The test exists but the last run has no result for it | Run the platform's `run-tests.sh` |
-   | test without a scenario | A test refers to no scenario, or to one that does not apply | Delete the test, or add the scenario with `/multinative:feature` |
+   | not run | The test exists but the last run has no result for it | Run the platform's `run-tests.sh`. If it is still not run afterwards, read the platform's log: the build failed or the test was skipped |
+   | test without a scenario | A test refers to no scenario, or to one that does not apply | `/multinative:feature`: it has the platform agent delete the test, or adds the scenario |
 
    Exit code 2 means the repository itself is broken (no `multinative.json`, no scenarios, a duplicated scenario ID, an unreadable result file). Report the message as it is.
 

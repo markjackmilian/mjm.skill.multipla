@@ -17,7 +17,7 @@ Create an app repository where the functional spec is the only thing the platfor
 
 ### 1. Target folder
 
-Work in the current directory. If it already contains `multinative.json`, `spec/`, `ios/` or `android/`, stop and suggest `/multinative:status` instead.
+Work in the current directory. If it already contains `multinative.json`, stop and suggest `/multinative:status` instead. If it contains `spec/`, `ios/` or `android/` without `multinative.json`, say the folder is not empty and ask for another one.
 
 ### 2. Wizard
 
@@ -25,8 +25,8 @@ Ask, in this order:
 
 1. **Product type.** Only `mobile` is supported. If the user wants desktop or web, say it is not available yet and stop.
 2. **Platforms.** `ios`, `android` or both.
-3. **App name.** It must contain letters and must not start with a digit. It may contain only letters, digits, spaces, hyphens, underscores, dots and straight apostrophes.
-4. **Identifiers.** A reverse-DNS identifier, by default the same for the iOS bundle ID and the Android application ID.
+3. **App name.** It must contain at least one Latin letter and must not start with a digit. It may contain only letters, digits, spaces, hyphens, underscores, dots and straight apostrophes.
+4. **Identifiers.** A reverse-DNS identifier, by default the same for the iOS bundle ID and the Android application ID. Use at least two dot-separated segments, each starting with a letter and containing only letters and digits, so that it is valid on both platforms.
 5. **Minimum OS.** Defaults: iOS `18.0`, Android `minSdk` `26`.
 6. **Spec language.** The language the functional spec is written in, as a two-letter code. Spec templates exist for `en` and `it`; other languages start from the English template.
 
@@ -66,6 +66,8 @@ Run `git init` if the folder is not a git repository yet, then:
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.py" .
 ```
 
+If it exits with 2, show the message, correct `multinative.json` with the user and run it again. A failed run writes nothing.
+
 ### 6. Prove the chain
 
 Run each platform's tests, then the traceability check:
@@ -78,7 +80,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 
 The first run compiles everything and starts the simulator and the emulator. Run the two platform scripts in the background and wait for both to finish; a foreground command is cut off after 10 minutes.
 
-The check must exit with 0 and show `SC-001` passing on every platform. If it does not, this is a toolchain problem and not a feature problem: read `ios/build/xcodebuild.log` or `android/build/gradle-test.log`, explain the cause to the user and fix it before going on.
+The check must exit with 0 and show `SC-001` passing on every platform. If it does not, this is a toolchain problem and not a feature problem: read `ios/build/xcodebuild.log` or `android/build/gradle-test.log`, explain the cause to the user and fix it before going on. If a script fails before writing its log, read the script's own output first.
 
 ### 7. First commit
 
