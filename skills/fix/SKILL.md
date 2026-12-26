@@ -32,6 +32,8 @@ Read what the check printed and act on each kind of problem. Dispatches use the 
 
 ### 1. Understand the report
 
+Check that `multinative.json` exists; if not, suggest `/multinative:init`.
+
 Ask what the user did, what they expected, what happened, and on which platform they saw it. One question at a time.
 
 ### 2. Classify against the spec
@@ -60,6 +62,14 @@ The scenario reproduces the report exactly: the same starting data, the same ste
 
 If the bug is about something that exists on one platform only, add the line `- Platforms: <platform>` (`- Piattaforme: <platform>` in an Italian spec).
 
+Check that the spec can be read:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
+```
+
+Exit code 1 is expected here, because the new scenario has no test yet. Exit code 2 means the spec text must be corrected, for example a malformed heading or a duplicate ID: correct it and run the check again before asking for approval.
+
 Show the user the diff of `spec/`, ask for approval, then:
 
 ```bash
@@ -69,7 +79,7 @@ git commit -m "spec: SC-<nnn> <title>"
 
 ### 4. Dispatch the platform agents
 
-Start one agent per platform the scenario applies to, all in the same message: `multinative:ios-swift` for `ios`, `multinative:android-kotlin` for `android`.
+Start one agent per active platform the scenario applies to, all in the same message: `multinative:ios-swift` for `ios`, `multinative:android-kotlin` for `android`.
 
 ```
 Repository: <absolute path>
@@ -86,7 +96,9 @@ Each agent writes the test first. Where the test fails, the agent fixes the app 
 
 ### 5. Handle the reports
 
-- **Spec questions**: ask the user, write the answer into the spec, commit `spec: clarify SC-<nnn>`, and dispatch every platform the scenario applies to again with the ID under `Changed`.
+Wait until every dispatched agent has reported. Collect all questions, settle them in the spec, then dispatch again. Never have two agents working on the same platform.
+
+- **Spec questions**: ask the user, write the answer into the spec, commit `spec: clarify SC-<nnn>`, and dispatch every active platform the scenario applies to again with the ID under `Changed`.
 - **Stopped**: show the user the scenario, what the agent tried and the failure. Decide together: clarify the spec and dispatch again with the ID under `Changed`, or stop here, leaving the work uncommitted, and report the bug as not fixed.
 - **Toolchain failure** (a `toolchain:` line under `Stopped`): show the user the failure and wait until it is resolved, then dispatch that platform again with the same brief.
 - **Not reproduced**: if the agent of the platform where the bug was seen says the scenario does not reproduce it, the bug is not fixed. Ask the user for the missing detail, go back to step 3 and write a scenario that reproduces it: correct the one you just added, or add a new one when an existing scenario was right. Then dispatch again. Never commit a fix or report a bug as fixed unless its test failed first on the platform where it was seen.

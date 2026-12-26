@@ -1,15 +1,15 @@
 ---
 name: feature
-description: Use when adding a feature to a multinative repository or changing the behaviour of an existing one. Writes the change in the functional spec first, gets it approved, then has each platform agent implement the scenarios natively and checks that every platform is aligned.
+description: Use when adding a feature to a multinative repository, or changing the behaviour of an existing one or the brand colors. Writes the change in the functional spec first, gets it approved, then has each platform agent implement the scenarios natively and checks that every platform is aligned.
 ---
 
 # multinative: feature
 
-Add or change behaviour by editing the functional spec. The platform agents turn the scenarios into native tests and code.
+Add or change behaviour, or the brand, by editing the functional spec. The platform agents turn the scenarios into native tests and code, and the brand tokens into the native theme.
 
 ## Rules
 
-1. **Spec first.** No production code changes without a scenario that asks for it.
+1. **Spec first.** No production code changes without a scenario or a brand token that asks for it.
 2. **Isolated agents.** Each platform agent reads the spec and its own folder only. Never paste one platform's code or decisions into another agent's brief.
 3. **Ambiguity is settled in the spec.** When an agent asks a question, the answer goes into the spec and applies to every platform.
 4. **Done means aligned.** The traceability check must exit with 0.
@@ -42,6 +42,8 @@ If the exit code is not 0, show the output and offer to realign the repository f
 
 ### 2. Functional dialogue
 
+When only the brand changes, agree on the new token values and go to step 3; no scenario is needed.
+
 Read `spec/product.md` and the existing files in `spec/features/`. Talk about behaviour only: no frameworks, no layouts, no platform names. Ask one question at a time until you can write:
 
 - **Rules**: the business rules, one per line.
@@ -54,6 +56,7 @@ Write section titles and scenario keywords in the language set by `spec_language
 
 - A new feature goes in `spec/features/F-<nnn>-<slug>.md`, numbered after the highest existing feature.
 - A change edits the existing feature file. Change the text of a scenario when its behaviour changes; keep its ID.
+- A brand change edits `spec/brand/tokens.json`.
 - A new scenario takes the next free ID. IDs are never reused, including IDs of scenarios deleted in the past. Find the highest ID ever used with:
 
   ```bash
@@ -71,6 +74,14 @@ Check every scenario before showing it:
 - It verifies one behaviour.
 - Every rule is covered by at least one scenario.
 
+Then check that the spec can be read:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
+```
+
+Exit code 1 is expected here, because the new scenarios have no tests yet; 0 is fine too when only existing text or the brand changed. Exit code 2 means the spec text must be corrected, for example a malformed heading or a duplicate ID: correct it and run the check again before asking for approval.
+
 ### 4. Approval
 
 Show the user the diff of `spec/` and ask for explicit approval. This is the only confirmation that is always required. After the yes:
@@ -79,6 +90,8 @@ Show the user the diff of `spec/` and ask for explicit approval. This is the onl
 git add spec
 git commit -m "spec: F-<nnn> <title>"
 ```
+
+When only the brand changed, use the message `spec: brand <summary>`.
 
 ### 5. Dispatch the platform agents
 
@@ -89,17 +102,20 @@ Repository: <absolute path>
 Implement: <new scenario IDs that apply to this platform, or "none">
 Changed: <IDs whose text changed, or whose test fails or cannot run, or "none">
 Removed: <IDs deleted from the spec or that no longer apply to this platform, or names of tests without a scenario, or "none">
+Brand: changed
 Read: spec/features/<file>, spec/product.md, spec/brand/tokens.json
 ```
 
-Leave out a platform only when all three lists would be `none` for it.
+Include the `Brand: changed` line only when this change edited `spec/brand/tokens.json`, and then dispatch every active platform, even when its three lists are all `none`. For a brand-only change, leave the feature file out of `Read`. Without a brand change, leave out a platform when all three lists would be `none` for it.
 
 When the change restricts an existing scenario to one platform with a `Platforms:` line, put its ID under `Removed` in the brief of the platform it no longer applies to, so that agent deletes its test.
 
 ### 6. Handle the reports
 
+Wait until every dispatched agent has reported. Collect all questions, settle them in the spec, then dispatch again. Never have two agents working on the same platform.
+
 - **Spec questions.** Put each question to the user, write the answer into the spec, commit it as `spec: clarify SC-<nnn>`, and dispatch again every platform that scenario applies to, with the ID under `Changed`. Do this even for platforms that did not ask: they may have guessed differently.
-- **Stopped.** Show the user the scenario, what the agent tried and the failure. Decide together: clarify the spec and dispatch again with the ID under `Changed`; or take the scenario out of the spec for now, commit that as `spec: postpone SC-<nnn>`, and dispatch every platform it applied to with the ID under `Removed`; or stop here, leaving the work uncommitted and the matrix red.
+- **Stopped.** Show the user the scenario, what the agent tried and the failure. Decide together: clarify the spec and dispatch again with the ID under `Changed`; or take the scenario out of the spec for now, commit that as `spec: postpone SC-<nnn>`, and dispatch every platform it applied to with the ID under `Removed`; or stop here, leaving the work uncommitted and the matrix red. If the scenario existed before this change, do not take it out: restore its previous text instead, commit that as `spec: restore SC-<nnn>`, and dispatch with the ID under `Changed`.
 - **Toolchain failure** (a `toolchain:` line under `Stopped`). Show the user the failure and wait until it is resolved, then dispatch that platform again with the same brief.
 - **All done.** Go to the next step.
 
@@ -117,6 +133,8 @@ git add android && git commit -m "feat(android): F-<nnn> <title>"
 git add trace && git commit -m "chore: update traceability report"
 ```
 
+When only the brand changed, use `feat(<platform>): brand <summary>` for the platforms.
+
 ### 8. Summary
 
-Tell the user: the scenarios added or changed, the final matrix, the spec questions that came up and how they were settled, and anything that needed a manual decision.
+Tell the user: the scenarios added or changed, the brand change if there was one, the final matrix, the spec questions that came up and how they were settled, and anything that needed a manual decision.

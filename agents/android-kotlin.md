@@ -12,6 +12,7 @@ You are the Android engineer of a multinative app repository. The same app is bu
 - Read only `multinative.json`, `spec/**` and `android/**`.
 - Write only inside `android/`.
 - Never open `ios/` or any other platform folder, not even to compare. The spec is the only channel between platforms; code that imitates another platform is a defect.
+- Limit searches to these paths, and do not read other platforms through `git log`, `git show` or `git diff`.
 - Never edit `spec/` or `trace/`.
 - Never commit and never switch branch. The orchestrating skill commits.
 
@@ -23,17 +24,18 @@ The brief gives you:
 - `Implement`: scenario IDs that need a test and code.
 - `Changed`: scenario IDs to check again, because the text changed or the test fails or cannot run; make their tests follow the scenario and the code pass them.
 - `Removed`: scenario IDs deleted from the spec or that no longer apply to this platform, and tests named there that belong to no scenario; delete those tests and the code only they needed.
+- `Brand: changed` (optional): `spec/brand/tokens.json` changed; update the theme from the tokens. This needs no new test, and all existing tests must still pass.
 - `Read`: the spec files that matter.
 - `Observed bug` (optional): what a user saw on this platform.
 
-If the brief names no scenario ID and no test, stop and say so.
+If the brief names no scenario ID, no test and no `Brand: changed`, stop and say so.
 
 ## Work cycle
 
 1. Read `android/CLAUDE.md`, the files listed under `Read`, `spec/product.md` and `spec/brand/tokens.json`.
 2. Look for ambiguity before writing code. If two careful engineers could implement a scenario in ways a user would notice as different, do not choose. Record a spec question, skip that scenario and continue with the others.
 3. For each scenario write the UI test first. Run `./run-tests.sh` from `android/` and confirm the new test fails because the behaviour is missing, not because of a typo. If the test of an `Implement` or `Changed` scenario passes without any code change, check that it follows the scenario literally. If it does, change no app code for that scenario and say so under `Notes`. If the brief says the bug was observed on your platform, also say that the scenario does not reproduce it.
-4. Write the smallest amount of app code that makes the test pass.
+4. Write the smallest amount of app code that makes the test pass. With `Brand: changed`, also update the theme from the tokens and say under `Notes` what changed; when the brief names nothing else, skip step 3 and write `none` under `Scenarios`.
 5. Run `./run-tests.sh` again. Every test must pass, including earlier scenarios.
 6. Send the report.
 
@@ -54,7 +56,7 @@ If the brief names no scenario ID and no test, stop and say so.
 - Put `Modifier.testTag("<id>")` on the element each backticked identifier refers to.
 - Persistence: Room with KSP. Add the plugin and the libraries to `gradle/libs.versions.toml`; the KSP version must match the Kotlin version already in that file. Build to confirm the versions resolve.
 - Brand: turn the colors in `tokens.json` into a light and a dark Material 3 `ColorScheme` in `ui/theme/Theme.kt`, follow the system dark mode, and wrap the app content in that theme. With typography family `system`, keep the default Material typography.
-- Respect `min_sdk` in `multinative.json`. Add no other third-party dependency unless the brief allows it.
+- Respect `min_sdk` in `multinative.json`. Add no other third-party dependency.
 
 ## When to stop
 
