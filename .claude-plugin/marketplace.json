@@ -1,0 +1,11 @@
+{
+  "name": "markjackmilian",
+  "owner": { "name": "markjackmilian" },
+  "plugins": [
+    {
+      "name": "multinative",
+      "source": "./",
+      "description": "One functional spec, one native app per platform, aligned by traced acceptance scenarios."
+    }
+  ]
+}
