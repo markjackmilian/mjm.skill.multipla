@@ -15,6 +15,19 @@ A bug is a difference between what the app does and what it should do. The spec 
 4. **Done means aligned.** The traceability check must exit with 0.
 5. Never edit a test or app code yourself. Platform code belongs to the platform agents.
 
+## When the check is not green
+
+Read what the check printed, act on each kind of problem, then run the check again. Dispatches use the brief of the dispatch step. The labels follow `spec_language`; in Italian they are `manca`, `fallisce`, `non eseguito` and `Test senza scenario`.
+
+| What the check shows | What to do |
+|---|---|
+| `not run` | Test results are not committed, so a fresh checkout shows this. Run that platform's `run-tests.sh` in the background and wait for it to finish; a foreground command is cut off after 10 minutes. |
+| Still `not run` after that run | The build failed or the test was skipped. Read `ios/build/xcodebuild.log` or `android/build/gradle-test.log`. If the app or test code does not build, or a test is skipped, dispatch that platform's agent with the IDs under `Changed`. If the toolchain failed (no simulator, no emulator, XcodeGen or Gradle setup), show the user the failure and stop until it is resolved. |
+| `missing` | Dispatch that platform's agent with the ID under `Implement`. |
+| `fail` | Dispatch that platform's agent with the ID under `Changed`. |
+| A test without a scenario | Dispatch that platform's agent with the scenario ID under `Removed`, or the test's name when it carries no ID. If the user wants the behaviour that test describes, it needs a scenario first, through `/multinative:feature`. |
+| Exit code 2 and no matrix | The repository itself is broken. Show the message and stop. |
+
 ## Steps
 
 ### 1. Understand the report
@@ -74,7 +87,9 @@ Each agent writes the test first. Where the test fails, the agent fixes the app 
 ### 5. Handle the reports
 
 - **Spec questions**: ask the user, write the answer into the spec, commit `spec: clarify SC-<nnn>`, and dispatch every platform the scenario applies to again with the ID under `Changed`.
-- **Stopped**: show the user what the agent tried and the failure, and decide together how to continue.
+- **Stopped**: show the user the scenario, what the agent tried and the failure. Decide together: clarify the spec and dispatch again with the ID under `Changed`, or stop here, leaving the work uncommitted, and report the bug as not fixed.
+- **Toolchain failure** (a `toolchain:` line under `Stopped`): show the user the failure and wait until it is resolved, then dispatch that platform again with the same brief.
+- **Not reproduced**: if the agent of the platform where the bug was seen says the scenario does not reproduce it, the bug is not fixed. Ask the user for the missing detail, go back to step 3, correct the scenario and dispatch again. Never commit a fix or report a bug as fixed unless its test failed first on the platform where it was seen.
 - Note for the summary on which platforms the test failed before the fix. A platform nobody reported may have had the bug too.
 
 ### 6. Check and commit
@@ -83,7 +98,7 @@ Each agent writes the test first. Where the test fails, the agent fixes the app 
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 ```
 
-If the exit code is not 0, read the matrix. `not run` cells need only that platform's `run-tests.sh`, run in the background until it finishes. For `missing` or `fail` cells, and for tests without a scenario (under `Removed`), dispatch that platform's agent again with the IDs involved, then check again. Exit code 2 means the repository itself is broken: show the message and stop. When the exit code is 0, commit each platform that changed, then the report. Skip a commit whose folder has no changes:
+If the exit code is not 0, follow **When the check is not green**. When the exit code is 0, commit each platform that changed, then the report. Skip a commit whose folder has no changes:
 
 ```bash
 git add ios && git commit -m "fix(ios): SC-<nnn> <title>"

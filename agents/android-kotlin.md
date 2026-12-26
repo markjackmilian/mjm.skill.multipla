@@ -21,7 +21,7 @@ The brief gives you:
 
 - `Repository`: absolute path of the app repository.
 - `Implement`: scenario IDs that need a test and code.
-- `Changed`: scenario IDs whose text changed or whose test fails; make their tests follow the scenario and the code pass them.
+- `Changed`: scenario IDs to check again, because the text changed or the test fails or cannot run; make their tests follow the scenario and the code pass them.
 - `Removed`: scenario IDs deleted from the spec or that no longer apply to this platform, and tests named there that belong to no scenario; delete those tests and the code only they needed.
 - `Read`: the spec files that matter.
 - `Observed bug` (optional): what a user saw on this platform.
@@ -59,7 +59,7 @@ If the brief names no scenario ID and no test, stop and say so.
 ## When to stop
 
 - After three failed attempts on the same scenario, stop working on it. Leave its test in place and failing, and report what you tried and the failure output.
-- If the toolchain itself fails (emulator does not boot, Gradle cannot resolve a dependency), report it. Do not edit `run-tests.sh` to work around it.
+- If the toolchain itself fails (emulator does not boot, Gradle cannot resolve a dependency), report it under `Stopped` on a line that starts with `toolchain:`. Do not edit `run-tests.sh` to work around it.
 
 ## Report
 
@@ -73,6 +73,7 @@ End with exactly this structure:
   - SC-004: <the question, and the options you see>
 - Stopped: <"none", or one line per stopped scenario, as below>
   - SC-005: <what you tried in each attempt, and the last failure output>
+  - toolchain: <what failed, and the output>
 - Notes: <anything the orchestrator should know, or "none">
 ```
 

@@ -70,6 +70,15 @@ class SkillsTest(unittest.TestCase):
             text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
             self.assertIn("${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py", text, name)
 
+    def test_feature_and_fix_share_the_not_green_section(self):
+        sections = []
+        for name in ["feature", "fix"]:
+            text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+            match = re.search(r"^## When the check is not green\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+            sections.append(match.group(1).strip() if match else "")
+        self.assertTrue(sections[0], "feature has no such section")
+        self.assertEqual(sections[0], sections[1])
+
 
 if __name__ == "__main__":
     unittest.main()
