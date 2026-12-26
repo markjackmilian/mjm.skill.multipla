@@ -1,0 +1,94 @@
+---
+name: fix
+description: Use when a bug is reported in a multinative app, on one platform or on all. Classifies the bug against the functional spec, adds a regression scenario first, has the platform agents implement it everywhere it applies, and fixes the code only where the behaviour is wrong.
+---
+
+# multinative: fix
+
+A bug is a difference between what the app does and what it should do. The spec says what it should do, so every fix starts there.
+
+## Rules
+
+1. **Spec first.** Every fix starts with a regression scenario in the spec.
+2. **Isolated agents.** Never describe one platform's code to another platform's agent.
+3. **Every platform gets the regression test**, including those where the bug was not seen. There it either passes at once, which proves the platform is not affected, or it reveals the same bug.
+4. **Done means aligned.** The traceability check must exit with 0.
+5. Never edit a test or app code yourself. Platform code belongs to the platform agents.
+
+## Steps
+
+### 1. Understand the report
+
+Ask what the user did, what they expected, what happened, and on which platform they saw it. One question at a time.
+
+### 2. Classify against the spec
+
+Read the feature files and find what the spec says about this behaviour.
+
+| What you find | Class | What happens next |
+|---|---|---|
+| The spec describes the behaviour and the app contradicts it | Platform bug | Regression scenario, then a fix on the affected platform |
+| The spec says nothing about this case | Spec gap | New scenario that decides the behaviour, implemented on every platform |
+| The app does what the spec says, and that is what the user dislikes | Spec error | Stop here and continue with `/multinative:feature` |
+
+Tell the user the class and why. For a spec gap, ask the user what the behaviour should be before writing anything.
+
+### 3. Regression scenario
+
+Add a scenario to the feature file it belongs to, with the next free ID (IDs are never reused):
+
+```bash
+git log -p --all -- spec/features | grep -oE "SC-[0-9]{3}" | sort -u | tail -n 1
+```
+
+The scenario reproduces the report exactly: the same starting data, the same steps, and the expected result. It must fail on the affected platform today. Use `### SC-<nnn> <title>`, backticked identifiers and concrete test data.
+
+If the bug is about something that exists on one platform only, add the line `- Platforms: <platform>` (`- Piattaforme: <platform>` in an Italian spec).
+
+Show the user the diff of `spec/`, ask for approval, then:
+
+```bash
+git add spec
+git commit -m "spec: SC-<nnn> <title>"
+```
+
+### 4. Dispatch the platform agents
+
+Start one agent per platform the scenario applies to, all in the same message: `multinative:ios-swift` for `ios`, `multinative:android-kotlin` for `android`.
+
+```
+Repository: <absolute path>
+Implement: SC-<nnn>
+Changed: none
+Removed: none
+Read: spec/features/<file>, spec/product.md, spec/brand/tokens.json
+Observed bug: <what the user saw, only in the brief of the platform where it was seen>
+```
+
+Each agent writes the test first. Where the test fails, the agent fixes the app code. Where it passes at once, the agent changes no app code and says so in its report.
+
+### 5. Handle the reports
+
+- **Spec questions**: ask the user, write the answer into the spec, commit `spec: clarify SC-<nnn>`, and dispatch every platform the scenario applies to again with the ID under `Changed`.
+- **Stopped**: show the user what the agent tried and the failure, and decide together how to continue.
+- Note for the summary on which platforms the test failed before the fix. A platform nobody reported may have had the bug too.
+
+### 6. Check and commit
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
+```
+
+When the exit code is 0, commit each platform that changed, then the report:
+
+```bash
+git add ios && git commit -m "fix(ios): SC-<nnn> <title>"
+git add android && git commit -m "fix(android): SC-<nnn> <title>"
+git add trace && git commit -m "chore: update traceability report"
+```
+
+Use `test(<platform>): SC-<nnn> <title>` instead of `fix(...)` for a platform where only the test was added.
+
+### 7. Summary
+
+Tell the user: the class of the bug, the regression scenario, which platforms were affected and which were not, and the final matrix.
