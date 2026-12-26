@@ -24,7 +24,7 @@ Questo piano copre solo il plugin (sottoprogetto 1 della specifica). La demo (se
 - Agenti invocati con `subagent_type` `multinative:ios-swift` e `multinative:android-kotlin`.
 - Versioni Android fissate a un insieme noto e compatibile: Gradle 8.14.3, AGP 8.13.0, Kotlin 2.2.20, Compose BOM 2025.09.00, `compileSdk` e `targetSdk` 36. Aggiornarle è fuori da questo piano.
 - Il file `.xcodeproj` è generato da XcodeGen e non va mai salvato in git né modificato a mano.
-- Macchina di riferimento: Xcode 27.3, simulatore `iPhone 17` (iOS 27.2), AVD `Pixel_9_API_36`, JDK 21, `ANDROID_HOME=/Users/mjm/Library/Android/sdk`, XcodeGen installato, Gradle non installato.
+- Macchina di riferimento: Xcode 27.3, simulatore `iPhone 17` (iOS 27.2), AVD `Pixel_9_API_36`, JDK 21, `ANDROID_HOME=$HOME/Library/Android/sdk`, XcodeGen installato, Gradle non installato.
 - Ogni commit termina con la riga `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>`.
 
 ## File Structure

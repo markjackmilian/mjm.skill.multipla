@@ -40,7 +40,7 @@ The identifiers in backticks are names every platform must expose to its UI test
 
 Four rules hold everything together:
 
-1. **Spec first.** No code change without a scenario.
+1. **Spec first.** No code change without a scenario or a brand token that asks for it.
 2. **Isolated agents.** Each platform agent reads the spec and its own folder, never another platform's code.
 3. **Ambiguity is settled in the spec**, so the answer applies to every platform.
 4. **Done means aligned.** Every scenario has a passing test on every platform it applies to.
@@ -57,7 +57,7 @@ Four rules hold everything together:
 | Command | Use it to |
 |---|---|
 | `/multinative:init` | Create a new app repository: wizard, toolchain check, scaffold, first green matrix |
-| `/multinative:feature` | Add or change behaviour, starting from the spec |
+| `/multinative:feature` | Add or change behaviour, or the brand, starting from the spec |
 | `/multinative:fix` | Classify a bug against the spec, add a regression scenario, fix it |
 | `/multinative:status` | Show the matrix and explain every gap |
 
@@ -67,7 +67,7 @@ You need the toolchain only for the platforms you choose.
 
 - macOS with Python 3.9 or later
 - iOS: Xcode 16 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen), an iOS simulator
-- Android: JDK 17 to 24 (21 recommended; the pinned Gradle 8.14 does not run on newer JDKs), the Android SDK with platform 36 and Build-Tools 35.0.0 (Gradle downloads the Build-Tools on the first build if they are missing), an emulator image
+- Android: JDK 17 to 24 (21 recommended; the pinned Gradle 8.14 does not run on newer JDKs), the Android SDK with platform-tools, platform 36 and Build-Tools 35.0.0 (Gradle downloads the Build-Tools on the first build if they are missing), an emulator image
 
 ## Limits of version 0.1
 
@@ -76,6 +76,7 @@ You need the toolchain only for the platforms you choose.
 - The matrix proves that a test exists and passes on each platform. It does not prove that two tests check the same thing; the shared identifiers, data and expected results in the scenario are what keeps them equivalent.
 - The matrix reads the results of the last test run. Run the tests before trusting it.
 - Test runs take minutes. The skills and agents run them in the background and wait.
+- The platforms are chosen at init. Adding one to an existing repository is not possible yet.
 - No shared API contracts, no CI setup, no store release.
 
 ## Development
