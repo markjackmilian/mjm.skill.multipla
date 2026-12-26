@@ -1,6 +1,6 @@
 ---
 name: fix
-description: Use when a bug is reported in a multinative app, on one platform or on all. Classifies the bug against the functional spec, adds a regression scenario first, has the platform agents implement it everywhere it applies, and fixes the code only where the behaviour is wrong.
+description: Use when a bug is reported in a multinative app, on one platform or on all. Classifies the bug against the functional spec, starts from a regression scenario, has the platform agents implement it everywhere it applies, and fixes the code only where the behaviour is wrong.
 ---
 
 # multinative: fix
@@ -83,7 +83,7 @@ Each agent writes the test first. Where the test fails, the agent fixes the app 
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 ```
 
-If the exit code is not 0, read the matrix. `not run` cells need only that platform's `run-tests.sh`, run in the background until it finishes. For `missing` or `fail` cells, dispatch that platform's agent again with the IDs involved, then check again. When the exit code is 0, commit each platform that changed, then the report. Skip a commit whose folder has no changes:
+If the exit code is not 0, read the matrix. `not run` cells need only that platform's `run-tests.sh`, run in the background until it finishes. For `missing` or `fail` cells, and for tests without a scenario (under `Removed`), dispatch that platform's agent again with the IDs involved, then check again. Exit code 2 means the repository itself is broken: show the message and stop. When the exit code is 0, commit each platform that changed, then the report. Skip a commit whose folder has no changes:
 
 ```bash
 git add ios && git commit -m "fix(ios): SC-<nnn> <title>"

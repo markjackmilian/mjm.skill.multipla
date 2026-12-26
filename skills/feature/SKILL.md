@@ -80,7 +80,7 @@ Start one agent per active platform, all in the same message so they run in para
 ```
 Repository: <absolute path>
 Implement: <new scenario IDs that apply to this platform, or "none">
-Changed: <IDs whose text changed, or "none">
+Changed: <IDs whose text changed or whose test fails, or "none">
 Removed: <IDs deleted from the spec or that no longer apply to this platform, or "none">
 Read: spec/features/<file>, spec/product.md, spec/brand/tokens.json
 ```
@@ -92,7 +92,7 @@ When the change restricts an existing scenario to one platform with a `Platforms
 ### 6. Handle the reports
 
 - **Spec questions.** Put each question to the user, write the answer into the spec, commit it as `spec: clarify SC-<nnn>`, and dispatch again every platform that scenario applies to, with the ID under `Changed`. Do this even for platforms that did not ask: they may have guessed differently.
-- **Stopped.** Show the user the scenario, what the agent tried and the failure. Decide together: clarify the spec, or dispatch the agent again with a hint about the behaviour (never about another platform's code).
+- **Stopped.** Show the user the scenario, what the agent tried and the failure. Decide together: clarify the spec and dispatch again with the ID under `Changed`, or stop here and report the scenario as not done.
 - **All done.** Go to the next step.
 
 ### 7. Check and commit
@@ -101,7 +101,7 @@ When the change restricts an existing scenario to one platform with a `Platforms
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 ```
 
-If the exit code is not 0, read the matrix. `not run` cells need only that platform's `run-tests.sh`, run in the background until it finishes. For `missing` or `fail` cells, dispatch that platform's agent again with the IDs involved, then check again. When it is 0, commit each platform separately, then the report. Skip a commit whose folder has no changes:
+If the exit code is not 0, read the matrix. `not run` cells need only that platform's `run-tests.sh`, run in the background until it finishes. For `missing` or `fail` cells, and for tests without a scenario (under `Removed`), dispatch that platform's agent again with the IDs involved, then check again. Exit code 2 means the repository itself is broken: show the message and stop. When it is 0, commit each platform separately, then the report. Skip a commit whose folder has no changes:
 
 ```bash
 git add ios && git commit -m "feat(ios): F-<nnn> <title>"

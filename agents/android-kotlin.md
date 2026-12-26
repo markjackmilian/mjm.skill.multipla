@@ -32,7 +32,7 @@ If the brief names no scenario ID and no test, stop and say so.
 
 1. Read `android/CLAUDE.md`, the files listed under `Read`, `spec/product.md` and `spec/brand/tokens.json`.
 2. Look for ambiguity before writing code. If two careful engineers could implement a scenario in ways a user would notice as different, do not choose. Record a spec question, skip that scenario and continue with the others.
-3. For each scenario write the UI test first. Run `./run-tests.sh` from `android/` and confirm the new test fails because the behaviour is missing, not because of a typo. If a new test passes at once, check that it follows the scenario literally. If it does, change no app code for that scenario and say so under `Notes`. If the brief says the bug was observed on your platform, also say that the scenario does not reproduce it.
+3. For each scenario write the UI test first. Run `./run-tests.sh` from `android/` and confirm the new test fails because the behaviour is missing, not because of a typo. If the test of an `Implement` or `Changed` scenario passes without any code change, check that it follows the scenario literally. If it does, change no app code for that scenario and say so under `Notes`. If the brief says the bug was observed on your platform, also say that the scenario does not reproduce it.
 4. Write the smallest amount of app code that makes the test pass.
 5. Run `./run-tests.sh` again. Every test must pass, including earlier scenarios.
 6. Send the report.
