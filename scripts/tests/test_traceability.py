@@ -208,5 +208,86 @@ class ParseScenariosTest(RepoCase):
         self.assertEqual(t.parse_scenarios(self.repo), [])
 
 
+class FindTestsTest(RepoCase):
+    def test_ios_finds_test_functions_and_their_scenario(self):
+        self.ios_tests(
+            IOS_TESTS
+            + "\nfinal class Other: XCTestCase {\n    func testWithoutScenario() {}\n}\n"
+        )
+        self.assertEqual(
+            t.find_tests(self.repo, t.PLATFORMS["ios"]),
+            {
+                "test_SC001_appLaunches": "SC-001",
+                "test_SC002_addItem": "SC-002",
+                "testWithoutScenario": None,
+            },
+        )
+
+    def test_android_finds_annotated_functions_only(self):
+        self.android_tests(
+            ANDROID_TESTS
+            + "\nclass Other {\n    @Test\n    fun withoutScenario() {\n    }\n}\n"
+        )
+        self.assertEqual(
+            t.find_tests(self.repo, t.PLATFORMS["android"]),
+            {
+                "sc001_appLaunches": "SC-001",
+                "sc002_addItem": "SC-002",
+                "withoutScenario": None,
+            },
+        )
+
+    def test_scenario_id_needs_a_boundary(self):
+        self.android_tests("@Test\nfun desc001_isNotAnId() {}\n")
+        self.assertEqual(
+            t.find_tests(self.repo, t.PLATFORMS["android"]), {"desc001_isNotAnId": None}
+        )
+
+    def test_no_test_folder_gives_no_tests(self):
+        self.assertEqual(t.find_tests(self.repo, t.PLATFORMS["ios"]), {})
+
+
+class ReadResultsTest(RepoCase):
+    def test_ios_outcomes(self):
+        self.ios_results(
+            {
+                "test_SC001_appLaunches": "Passed",
+                "test_SC002_addItem": "Failed",
+                "test_SC003_other": "Skipped",
+            }
+        )
+        self.assertEqual(
+            t.read_xcresult_json(self.repo),
+            {
+                "test_SC001_appLaunches": t.PASS,
+                "test_SC002_addItem": t.FAIL,
+                "test_SC003_other": t.NOT_RUN,
+            },
+        )
+
+    def test_android_outcomes(self):
+        self.android_results(
+            {"sc001_appLaunches": "pass", "sc002_addItem": "fail", "sc003_other": "skip"}
+        )
+        self.assertEqual(
+            t.read_junit_xml(self.repo),
+            {"sc001_appLaunches": t.PASS, "sc002_addItem": t.FAIL, "sc003_other": t.NOT_RUN},
+        )
+
+    def test_missing_results_are_empty(self):
+        self.assertEqual(t.read_xcresult_json(self.repo), {})
+        self.assertEqual(t.read_junit_xml(self.repo), {})
+
+    def test_failure_wins_when_a_test_name_repeats(self):
+        self.android_results({"sc001_appLaunches": "pass"}, file="TEST-a.xml")
+        self.android_results({"sc001_appLaunches": "fail"}, file="TEST-b.xml")
+        self.assertEqual(t.read_junit_xml(self.repo), {"sc001_appLaunches": t.FAIL})
+
+    def test_broken_result_file_is_an_error(self):
+        write(self.repo / "ios" / "build" / "test-results.json", "{not json")
+        with self.assertRaises(t.TraceError):
+            t.read_xcresult_json(self.repo)
+
+
 if __name__ == "__main__":
     unittest.main()
