@@ -22,7 +22,10 @@ NOT_RUN = "not_run"
 NOT_APPLICABLE = "n/a"
 
 SCENARIO_HEADING = re.compile(r"^###\s+SC-(\d{3})\s+(.*\S)\s*$")
-SCENARIO_LIKE_HEADING = re.compile(r"^#{1,6}\s+SC-")
+# Near misses such as "###SC-002", "### sc-003" or "### SC 004" must not vanish silently.
+SCENARIO_LIKE_HEADING = re.compile(
+    r"^#{1,6}\s+SC-|(?i:^\s{0,3}#{1,6}\s*SC[-_ ]?\d)"
+)
 ANY_HEADING = re.compile(r"^#{1,6}\s")
 PLATFORMS_LINE = re.compile(
     r"^\s*-\s*(?:Piattaforme|Platforms)\s*:\s*(.+?)\s*$", re.IGNORECASE
@@ -31,6 +34,14 @@ PLATFORMS_LINE = re.compile(
 
 class TraceError(Exception):
     """A problem with the repository that prevents building the matrix."""
+
+
+def read_source(path: Path) -> str:
+    """Read a spec or test file, naming it when it is not UTF-8."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        raise TraceError("%s is not valid UTF-8: %s" % (path, error))
 
 
 @dataclass
@@ -47,7 +58,7 @@ def parse_scenarios(repo: Path) -> List[Scenario]:
     defined_in: Dict[str, str] = {}
     for path in sorted((repo / "spec" / "features").glob("*.md")):
         current: Optional[Scenario] = None
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line in read_source(path).splitlines():
             heading = SCENARIO_HEADING.match(line)
             if heading:
                 scenario_id = "SC-" + heading.group(1)
@@ -104,16 +115,23 @@ def read_xcresult_json(repo: Path) -> Dict[str, str]:
         raise TraceError("%s does not contain a JSON object" % path)
     outcomes: Dict[str, str] = {}
 
-    def walk(node: dict) -> None:
-        if node.get("nodeType") == "Test Case":
-            name = str(node.get("name", "")).split("(")[0]
-            outcome = _XCRESULT_OUTCOME.get(node.get("result"), NOT_RUN)
-            outcomes[name] = _worst(outcomes.get(name), outcome)
-        for child in node.get("children", []):
-            walk(child)
+    def walk(parent: dict, key: str) -> None:
+        nodes = parent.get(key, [])
+        if not isinstance(nodes, list):
+            raise TraceError("%s: %s is not a list" % (path, key))
+        for node in nodes:
+            if not isinstance(node, dict):
+                raise TraceError("%s: %s contains an item that is not an object" % (path, key))
+            if node.get("nodeType") == "Test Case":
+                result = node.get("result", "")
+                if not isinstance(result, str):
+                    raise TraceError("%s: the result of a test case is not a string" % path)
+                name = str(node.get("name", "")).split("(")[0]
+                outcome = _XCRESULT_OUTCOME.get(result, NOT_RUN)
+                outcomes[name] = _worst(outcomes.get(name), outcome)
+            walk(node, "children")
 
-    for root in document.get("testNodes", []):
-        walk(root)
+    walk(document, "testNodes")
     return outcomes
 
 
@@ -152,7 +170,7 @@ PLATFORMS: Dict[str, Platform] = {
         key="ios",
         label="iOS",
         test_glob="ios/UITests/**/*.swift",
-        test_func=re.compile(r"func\s+(test\w*)\s*\("),
+        test_func=re.compile(r"func\s+(test\w*)\s*\(\s*\)"),
         read_results=read_xcresult_json,
     ),
     "android": Platform(
@@ -183,7 +201,7 @@ def find_tests(repo: Path, platform: Platform) -> Dict[str, Optional[str]]:
     """Map every test function of a platform to the scenario id in its name."""
     tests: Dict[str, Optional[str]] = {}
     for path in sorted(repo.glob(platform.test_glob)):
-        source = _strip_comments(path.read_text(encoding="utf-8"))
+        source = _strip_comments(read_source(path))
         for match in platform.test_func.finditer(source):
             name = match.group(1)
             scenario = TEST_SCENARIO_ID.search(name)
@@ -205,7 +223,10 @@ def load_config(repo: Path) -> dict:
 
 
 def active_platforms(config: dict) -> List[Platform]:
-    keys = list(config.get("platforms", {}))
+    platforms = config.get("platforms", {})
+    if not isinstance(platforms, dict):
+        raise TraceError("platforms in multinative.json must be a JSON object")
+    keys = list(platforms)
     if not keys:
         raise TraceError("multinative.json lists no platforms")
     unknown = [key for key in keys if key not in PLATFORMS]
@@ -250,7 +271,7 @@ class Matrix:
 
 
 def check_restrictions(scenarios: List[Scenario]) -> None:
-    """Reject restrictions that would silently make a scenario apply nowhere."""
+    """Reject empty restrictions and platform names that are not in the registry."""
     for scenario in scenarios:
         if scenario.platforms is None:
             continue
@@ -337,6 +358,14 @@ def render(matrix: Matrix, language: str) -> str:
     return "\n".join(lines)
 
 
+def discard_report(output: Path) -> None:
+    """Remove an earlier report, which must not be read as the current state."""
+    try:
+        output.unlink()
+    except OSError:
+        pass  # Usually there is none; the exit code already says there is no matrix.
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         description="Write trace/report.md for a multinative app repository."
@@ -350,14 +379,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         matrix = build_matrix(repo)
         report = render(matrix, str(load_config(repo).get("spec_language", "en")))
-    except TraceError as error:
-        # A report from an earlier run must not be read as the current state.
-        if output.exists():
-            output.unlink()
+        output.parent.mkdir(exist_ok=True)
+        output.write_text(report, encoding="utf-8")
+    except (TraceError, OSError) as error:
+        discard_report(output)
         print("traceability: %s" % error, file=sys.stderr)
         return 2
-    output.parent.mkdir(exist_ok=True)
-    output.write_text(report, encoding="utf-8")
     print(report)
     return 0 if matrix.ok else 1
 

@@ -204,6 +204,18 @@ class ParseScenariosTest(RepoCase):
         with self.assertRaises(t.TraceError):
             t.parse_scenarios(self.repo)
 
+    def test_near_miss_scenario_headings_are_errors(self):
+        for heading in ("###SC-002 a", "### sc-003 b", "### SC 004 c", " ### SC-005 d"):
+            with self.subTest(heading=heading):
+                self.feature("### SC-001 Avvio\n\n%s\n" % heading)
+                with self.assertRaises(t.TraceError) as raised:
+                    t.parse_scenarios(self.repo)
+                self.assertIn(heading.strip(), str(raised.exception))
+
+    def test_headings_that_only_start_with_sc_are_not_scenarios(self):
+        self.feature("### SC-001 Avvio\n\n## Scenari\n### Schermata 2\n### Scale 1:2\n")
+        self.assertEqual([s.id for s in t.parse_scenarios(self.repo)], ["SC-001"])
+
     def test_no_features_folder_gives_no_scenarios(self):
         self.assertEqual(t.parse_scenarios(self.repo), [])
 
@@ -260,6 +272,16 @@ class FindTestsTest(RepoCase):
         )
         self.assertEqual(
             t.find_tests(self.repo, t.PLATFORMS["ios"]), {"test_SC003_c": "SC-003"}
+        )
+
+    def test_ios_helpers_with_parameters_are_not_tests(self):
+        self.ios_tests(
+            "func testData(n: Int) -> [Int] { [] }\n"
+            "func test_SC001_a() {}\nfunc test_SC002_b( ) async throws {}\n"
+        )
+        self.assertEqual(
+            t.find_tests(self.repo, t.PLATFORMS["ios"]),
+            {"test_SC001_a": "SC-001", "test_SC002_b": "SC-002"},
         )
 
     def test_android_ignores_commented_out_tests(self):
@@ -409,13 +431,15 @@ class MatrixTest(RepoCase):
         self.assertIn("SC-007", str(raised.exception))
 
 
-class CliTest(RepoCase):
+class CliCase(RepoCase):
     def run_cli(self):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = t.main([str(self.repo)])
         return code, out.getvalue(), err.getvalue()
 
+
+class CliTest(CliCase):
     def report(self):
         return (self.repo / "trace" / "report.md").read_text(encoding="utf-8")
 
@@ -493,6 +517,77 @@ class CliTest(RepoCase):
         code, _, _ = self.run_cli()
         self.assertEqual(code, 2)
         self.assertFalse((self.repo / "trace" / "report.md").exists())
+
+
+class MalformedInputTest(CliCase):
+    """Broken input exits with 2, names the culprit and leaves no stale report."""
+
+    def setUp(self):
+        super().setUp()
+        self.green_repo()
+        write(self.repo / "trace" / "report.md", "**Risultato: allineato**\n")
+
+    def assert_rejected(self, *fragments):
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 2)
+        for fragment in fragments:
+            self.assertIn(fragment, err)
+        self.assertFalse((self.repo / "trace" / "report.md").exists())
+
+    def write_ios_results(self, document):
+        write(self.repo / "ios" / "build" / "test-results.json", json.dumps(document))
+
+    def test_platforms_null(self):
+        self.config(platforms=None)
+        self.assert_rejected("platforms in multinative.json must be a JSON object")
+
+    def test_platforms_number(self):
+        self.config(platforms=5)
+        self.assert_rejected("platforms in multinative.json must be a JSON object")
+
+    def test_platforms_list(self):
+        self.config(platforms=[{"a": 1}])
+        self.assert_rejected("platforms in multinative.json must be a JSON object")
+
+    def test_test_nodes_null(self):
+        self.write_ios_results({"testNodes": None})
+        self.assert_rejected("test-results.json", "testNodes")
+
+    def test_test_node_that_is_not_an_object(self):
+        self.write_ios_results({"testNodes": ["x"]})
+        self.assert_rejected("test-results.json")
+
+    def test_children_that_are_not_a_list(self):
+        self.write_ios_results({"testNodes": [{"nodeType": "Test Plan", "children": None}]})
+        self.assert_rejected("test-results.json", "children")
+
+    def test_nested_node_that_is_not_an_object(self):
+        self.write_ios_results({"testNodes": [{"nodeType": "Test Plan", "children": [5]}]})
+        self.assert_rejected("test-results.json")
+
+    def test_test_result_that_is_not_a_string(self):
+        self.write_ios_results({"testNodes": [{"nodeType": "Test Case", "result": []}]})
+        self.assert_rejected("test-results.json", "result")
+
+    def test_feature_file_that_is_not_utf8(self):
+        path = self.repo / "spec" / "features" / "F-002-latin.md"
+        path.write_bytes("### SC-003 Caffè\n".encode("latin-1"))
+        self.assert_rejected("F-002-latin.md", "UTF-8")
+
+    def test_test_source_that_is_not_utf8(self):
+        path = self.repo / "ios" / "UITests" / "LatinUITests.swift"
+        path.write_bytes("// Caffè\n".encode("latin-1"))
+        self.assert_rejected("LatinUITests.swift", "UTF-8")
+
+    def test_file_that_cannot_be_read(self):
+        (self.repo / "spec" / "features" / "F-002-folder.md").mkdir()
+        self.assert_rejected("F-002-folder.md")
+
+    def test_report_that_cannot_be_written(self):
+        (self.repo / "trace" / "report.md").unlink()
+        (self.repo / "trace").rmdir()
+        write(self.repo / "trace", "not a folder")
+        self.assert_rejected("trace")
 
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
