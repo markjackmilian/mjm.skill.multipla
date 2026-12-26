@@ -43,6 +43,12 @@ RESERVED_WORDS = frozenset(
     """.split()
 )
 
+# The iOS agent uses SwiftData, which needs iOS 17. 21 is the lowest Android version
+# Jetpack Compose supports and 36 is the template's target.
+MIN_IOS_MAJOR = 17
+MIN_ANDROID_SDK = 21
+MAX_ANDROID_SDK = 36
+
 
 class ScaffoldError(Exception):
     """The repository cannot be scaffolded as requested."""
@@ -83,8 +89,55 @@ def check_bundle_id(value: str) -> None:
         )
 
 
+def check_min_os(value: object) -> None:
+    if (
+        not isinstance(value, str)
+        or not re.fullmatch(r"[0-9]+(\.[0-9]+){0,2}", value)
+        or int(value.split(".")[0]) < MIN_IOS_MAJOR
+    ):
+        raise ScaffoldError(
+            'platforms.ios.min_os must be a version string such as "18.0", %d or later: %r'
+            % (MIN_IOS_MAJOR, value)
+        )
+
+
+def check_min_sdk(value: object) -> None:
+    is_integer = isinstance(value, int) and not isinstance(value, bool)
+    is_digits = isinstance(value, str) and re.fullmatch(r"[0-9]{2}", value)
+    if not (is_integer or is_digits) or not MIN_ANDROID_SDK <= int(value) <= MAX_ANDROID_SDK:
+        raise ScaffoldError(
+            "platforms.android.min_sdk must be an integer from %d to %d: %r"
+            % (MIN_ANDROID_SDK, MAX_ANDROID_SDK, value)
+        )
+
+
+def check_device_name(field: str, value: object) -> None:
+    """Device names are written into run-tests.sh, so nothing special to a shell may pass."""
+    if (
+        not isinstance(value, str)
+        or not value.strip()
+        or not re.fullmatch(r"[A-Za-z0-9 ()._-]+", value)
+    ):
+        raise ScaffoldError(
+            "%s must be a device name containing only letters, digits, spaces, parentheses,"
+            " dots, underscores and hyphens: %r" % (field, value)
+        )
+
+
+def template_language(config: dict) -> str:
+    language = config.get("spec_language", "en")
+    if not isinstance(language, str) or not re.fullmatch(r"[a-z]{2}", language):
+        raise ScaffoldError(
+            "spec_language must be a two-letter lowercase code such as 'en': %r" % (language,)
+        )
+    return language
+
+
 def placeholders(config: dict) -> Dict[str, str]:
-    name = str(config.get("name", "")).strip()
+    name = config.get("name")
+    if not isinstance(name, str) or not name.strip():
+        raise ScaffoldError("name must be a non-empty string")
+    name = name.strip()
     if not all(is_safe_in_name(character) for character in name):
         raise ScaffoldError(
             "name may contain only letters, digits, spaces, hyphens, underscores, dots"
@@ -101,6 +154,12 @@ def placeholders(config: dict) -> Dict[str, str]:
             if field not in settings:
                 raise ScaffoldError("platforms.%s.%s is missing in multinative.json" % (key, field))
             values[placeholder] = str(settings[field])
+        if key == "ios":
+            check_min_os(settings["min_os"])
+            check_device_name("platforms.ios.simulator", settings["simulator"])
+        elif key == "android":
+            check_min_sdk(settings["min_sdk"])
+            check_device_name("platforms.android.avd", settings["avd"])
     if "__BUNDLE_ID__" in values:
         check_bundle_id(values["__BUNDLE_ID__"])
     if "__APPLICATION_ID__" in values:
@@ -150,7 +209,7 @@ def scaffold(repo: Path, templates: Path = TEMPLATES) -> List[str]:
     if unknown:
         raise ScaffoldError("unknown platform in multinative.json: %s" % ", ".join(unknown))
 
-    spec_source = templates / "spec" / str(config.get("spec_language", "en"))
+    spec_source = templates / "spec" / template_language(config)
     if not spec_source.is_dir():
         spec_source = templates / "spec" / "en"
     plan: List[Tuple[str, Path]] = [("spec", spec_source)]
@@ -179,7 +238,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     try:
         created = scaffold(Path(args.repo).resolve(), Path(args.templates).resolve())
-    except ScaffoldError as error:
+    except (ScaffoldError, OSError) as error:
         print("scaffold: %s" % error, file=sys.stderr)
         return 2
     print("created: %s" % ", ".join(created))

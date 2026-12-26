@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -229,13 +230,15 @@ class ScaffoldTest(ScaffoldCase):
                 self.assertIn("bundle_id", str(raised.exception))
 
 
-class CliTest(ScaffoldCase):
+class CliCase(ScaffoldCase):
     def run_cli(self):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = s.main([str(self.repo), "--templates", str(self.templates)])
         return code, out.getvalue(), err.getvalue()
 
+
+class CliTest(CliCase):
     def test_success_exits_zero_and_lists_folders(self):
         self.config()
         code, out, _ = self.run_cli()
@@ -246,6 +249,88 @@ class CliTest(ScaffoldCase):
         code, _, err = self.run_cli()
         self.assertEqual(code, 2)
         self.assertIn("multinative.json", err)
+
+    def test_io_error_exits_two(self):
+        self.config()
+        (self.templates / "ios" / "dangling").symlink_to(self.templates / "nowhere")
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 2)
+        self.assertIn("scaffold: ", err)
+
+
+class ConfigValuesTest(CliCase):
+    """Bad values are refused with exit code 2 before anything is written."""
+
+    def platform(self, key, **changes):
+        self.config(platforms={key: dict(CONFIG["platforms"][key], **changes)})
+
+    def run_once(self):
+        """Run the CLI, then empty the repository so that the next value starts clean."""
+        code, _, err = self.run_cli()
+        created = [name for name in ("spec", "ios", "android") if (self.repo / name).exists()]
+        for name in created:
+            shutil.rmtree(str(self.repo / name))
+        return code, err, created
+
+    def assert_rejected(self, field):
+        code, err, created = self.run_once()
+        self.assertEqual((code, created), (2, []))
+        self.assertIn(field, err)
+
+    def assert_accepted(self):
+        code, err, _ = self.run_once()
+        self.assertEqual((code, err), (0, ""))
+
+    def test_name_must_be_a_non_empty_string(self):
+        for value in (None, "", "  ", 5, ["La Spesa"]):
+            with self.subTest(value=value):
+                self.config(name=value)
+                self.assert_rejected("name must be a non-empty string")
+
+    def test_spec_language_must_be_a_two_letter_code(self):
+        for value in ("", "IT", "ita", "it\n", "..", None, 5):
+            with self.subTest(value=value):
+                self.config(spec_language=value)
+                self.assert_rejected("spec_language")
+
+    def test_min_os_must_be_a_supported_version(self):
+        for value in (None, "", "abc", "16.4", "18.", "18.0.0.0", "18.0\n", 18.0):
+            with self.subTest(value=value):
+                self.platform("ios", min_os=value)
+                self.assert_rejected("platforms.ios.min_os")
+
+    def test_min_os_accepts_versions_from_17(self):
+        for value in ("17", "17.0", "18.2.1", "26.0"):
+            with self.subTest(value=value):
+                self.platform("ios", min_os=value)
+                self.assert_accepted()
+
+    def test_min_sdk_must_be_an_integer_from_21_to_36(self):
+        for value in (None, "", "abc", 20, 37, "20", "37", 26.5, "26.0", True, "-26"):
+            with self.subTest(value=value):
+                self.platform("android", min_sdk=value)
+                self.assert_rejected("platforms.android.min_sdk")
+
+    def test_min_sdk_accepts_integers_and_digits(self):
+        for value in (21, 36, "26"):
+            with self.subTest(value=value):
+                self.platform("android", min_sdk=value)
+                self.assert_accepted()
+
+    def test_device_names_must_be_safe_in_a_shell_script(self):
+        values = (None, "", "  ", 17, 'iPhone"; echo $(id) #', "a`id`", "a\\b", "a\nb", "a,b")
+        for key, field in (("ios", "simulator"), ("android", "avd")):
+            for value in values:
+                with self.subTest(field=field, value=value):
+                    self.platform(key, **{field: value})
+                    self.assert_rejected("platforms.%s.%s" % (key, field))
+
+    def test_device_names_accept_real_names(self):
+        for value in ("iPhone SE (3rd generation)", "iPad Pro 13-inch (M4)", "Pixel_9_API_36.1"):
+            for key, field in (("ios", "simulator"), ("android", "avd")):
+                with self.subTest(field=field, value=value):
+                    self.platform(key, **{field: value})
+                    self.assert_accepted()
 
 
 if __name__ == "__main__":
