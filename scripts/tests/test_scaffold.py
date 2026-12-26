@@ -1,0 +1,188 @@
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import scaffold as s  # noqa: E402
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+CONFIG = {
+    "product": "mobile",
+    "name": "La Spesa",
+    "spec_language": "it",
+    "platforms": {
+        "ios": {"bundle_id": "com.example.spesa", "min_os": "18.0", "simulator": "iPhone 17"},
+        "android": {"application_id": "com.example.spesa", "min_sdk": 26, "avd": "Pixel_9_API_36"},
+    },
+}
+
+BINARY = b"\xff\xfe\x00__APP_NAME__"
+
+
+class ScaffoldCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.templates = root / "templates"
+        self.repo = root / "app"
+        self.repo.mkdir()
+        write(self.templates / "spec" / "en" / "product.md", "# __APP_NAME__\n")
+        write(self.templates / "spec" / "it" / "product.md", "# __APP_NAME__ (it)\n")
+        write(
+            self.templates / "ios" / "project.yml",
+            "name: __APP_TARGET__\nid: __BUNDLE_ID__\nos: __IOS_MIN_OS__\nsim: __IOS_SIMULATOR__\n",
+        )
+        write(
+            self.templates / "ios" / "App" / "__APP_TARGET__App.swift",
+            "struct __APP_TARGET__App {}\n",
+        )
+        write(self.templates / "ios" / ".gitignore", "build/\n")
+        write(self.templates / "ios" / "run-tests.sh", "#!/bin/bash\n")
+        os.chmod(str(self.templates / "ios" / "run-tests.sh"), 0o755)
+        write(
+            self.templates / "android" / "app" / "src" / "main" / "java"
+            / "__PACKAGE_PATH__" / "MainActivity.kt",
+            "package __APPLICATION_ID__\n// min __ANDROID_MIN_SDK__ avd __ANDROID_AVD__\n",
+        )
+        jar = self.templates / "android" / "gradle" / "wrapper" / "gradle-wrapper.jar"
+        jar.parent.mkdir(parents=True)
+        jar.write_bytes(BINARY)
+
+    def config(self, **changes):
+        config = json.loads(json.dumps(CONFIG))
+        config.update(changes)
+        write(self.repo / "multinative.json", json.dumps(config))
+
+    def run_scaffold(self):
+        return s.scaffold(self.repo, self.templates)
+
+    def read(self, relative):
+        return (self.repo / relative).read_text(encoding="utf-8")
+
+
+class ScaffoldTest(ScaffoldCase):
+    def test_creates_spec_and_one_folder_per_platform(self):
+        self.config()
+        self.assertEqual(self.run_scaffold(), ["spec", "ios", "android"])
+        self.assertEqual(self.read("spec/product.md"), "# La Spesa (it)\n")
+
+    def test_substitutes_names_in_content_and_paths(self):
+        self.config()
+        self.run_scaffold()
+        self.assertEqual(self.read("ios/App/LaSpesaApp.swift"), "struct LaSpesaApp {}\n")
+        self.assertEqual(
+            self.read("ios/project.yml"),
+            "name: LaSpesa\nid: com.example.spesa\nos: 18.0\nsim: iPhone 17\n",
+        )
+
+    def test_android_package_becomes_folders(self):
+        self.config()
+        self.run_scaffold()
+        self.assertEqual(
+            self.read("android/app/src/main/java/com/example/spesa/MainActivity.kt"),
+            "package com.example.spesa\n// min 26 avd Pixel_9_API_36\n",
+        )
+
+    def test_copies_hidden_files(self):
+        self.config()
+        self.run_scaffold()
+        self.assertEqual(self.read("ios/.gitignore"), "build/\n")
+
+    def test_keeps_the_executable_bit(self):
+        self.config()
+        self.run_scaffold()
+        self.assertTrue(os.access(str(self.repo / "ios" / "run-tests.sh"), os.X_OK))
+
+    def test_binary_files_are_copied_untouched(self):
+        self.config()
+        self.run_scaffold()
+        jar = self.repo / "android" / "gradle" / "wrapper" / "gradle-wrapper.jar"
+        self.assertEqual(jar.read_bytes(), BINARY)
+
+    def test_unknown_language_falls_back_to_english(self):
+        self.config(spec_language="fr")
+        self.run_scaffold()
+        self.assertEqual(self.read("spec/product.md"), "# La Spesa\n")
+
+    def test_only_active_platforms_are_created(self):
+        self.config(platforms={"ios": CONFIG["platforms"]["ios"]})
+        self.assertEqual(self.run_scaffold(), ["spec", "ios"])
+        self.assertFalse((self.repo / "android").exists())
+
+    def test_refuses_to_overwrite_and_writes_nothing(self):
+        self.config()
+        (self.repo / "android").mkdir()
+        with self.assertRaises(s.ScaffoldError) as raised:
+            self.run_scaffold()
+        self.assertIn("android", str(raised.exception))
+        self.assertFalse((self.repo / "spec").exists())
+        self.assertFalse((self.repo / "ios").exists())
+
+    def test_missing_config_is_an_error(self):
+        with self.assertRaises(s.ScaffoldError) as raised:
+            self.run_scaffold()
+        self.assertIn("multinative.json", str(raised.exception))
+
+    def test_platform_without_template_is_an_error(self):
+        self.config(platforms={"windows": {}})
+        with self.assertRaises(s.ScaffoldError) as raised:
+            self.run_scaffold()
+        self.assertIn("windows", str(raised.exception))
+
+    def test_name_must_give_a_valid_target(self):
+        self.config(name="123")
+        with self.assertRaises(s.ScaffoldError):
+            self.run_scaffold()
+
+    def test_missing_platform_field_is_an_error(self):
+        self.config(platforms={"ios": {"bundle_id": "com.example.spesa"}})
+        with self.assertRaises(s.ScaffoldError) as raised:
+            self.run_scaffold()
+        self.assertIn("min_os", str(raised.exception))
+
+    def test_config_with_wrong_shape_is_an_error(self):
+        for config in ([], {"name": "La Spesa", "platforms": []},
+                       {"name": "La Spesa", "platforms": "ios"}):
+            with self.subTest(config=config):
+                write(self.repo / "multinative.json", json.dumps(config))
+                with self.assertRaises(s.ScaffoldError) as raised:
+                    self.run_scaffold()
+                self.assertIn("multinative.json", str(raised.exception))
+                self.assertNotIn("lists no platforms", str(raised.exception))
+
+
+class CliTest(ScaffoldCase):
+    def run_cli(self):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = s.main([str(self.repo), "--templates", str(self.templates)])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_success_exits_zero_and_lists_folders(self):
+        self.config()
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 0)
+        self.assertIn("spec, ios, android", out)
+
+    def test_error_exits_two(self):
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 2)
+        self.assertIn("multinative.json", err)
+
+
+if __name__ == "__main__":
+    unittest.main()

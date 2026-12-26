@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Create the spec and the native project skeletons of a multinative app repository.
+
+Reads multinative.json in the target repository and copies the plugin
+templates into it, replacing the placeholders in file contents and paths.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
+
+PLATFORM_FIELDS = {
+    "ios": {
+        "bundle_id": "__BUNDLE_ID__",
+        "min_os": "__IOS_MIN_OS__",
+        "simulator": "__IOS_SIMULATOR__",
+    },
+    "android": {
+        "application_id": "__APPLICATION_ID__",
+        "min_sdk": "__ANDROID_MIN_SDK__",
+        "avd": "__ANDROID_AVD__",
+    },
+}
+
+
+class ScaffoldError(Exception):
+    """The repository cannot be scaffolded as requested."""
+
+
+def placeholders(config: dict) -> Dict[str, str]:
+    name = str(config.get("name", "")).strip()
+    target = re.sub(r"[^A-Za-z0-9]", "", name)
+    if not target or target[0].isdigit():
+        raise ScaffoldError("name must contain letters and must not start with a digit")
+    values = {"__APP_NAME__": name, "__APP_TARGET__": target}
+    for key, settings in config.get("platforms", {}).items():
+        for field, placeholder in PLATFORM_FIELDS.get(key, {}).items():
+            if field not in settings:
+                raise ScaffoldError("platforms.%s.%s is missing in multinative.json" % (key, field))
+            values[placeholder] = str(settings[field])
+    if "__APPLICATION_ID__" in values:
+        values["__PACKAGE_PATH__"] = values["__APPLICATION_ID__"].replace(".", "/")
+    return values
+
+
+def substitute(text: str, values: Dict[str, str]) -> str:
+    for placeholder, value in values.items():
+        text = text.replace(placeholder, value)
+    return text
+
+
+def render_tree(source: Path, destination: Path, values: Dict[str, str]) -> None:
+    for path in sorted(source.rglob("*")):
+        if path.is_dir():
+            continue
+        relative = substitute(path.relative_to(source).as_posix(), values)
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            shutil.copy2(str(path), str(target))
+            continue
+        target.write_text(substitute(text, values), encoding="utf-8")
+        shutil.copymode(str(path), str(target))
+
+
+def scaffold(repo: Path, templates: Path = TEMPLATES) -> List[str]:
+    config_path = repo / "multinative.json"
+    if not config_path.is_file():
+        raise ScaffoldError("multinative.json not found in %s" % repo)
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise ScaffoldError("multinative.json is not valid JSON: %s" % error)
+    if not isinstance(config, dict):
+        raise ScaffoldError("multinative.json does not contain a JSON object")
+    if not isinstance(config.get("platforms", {}), dict):
+        raise ScaffoldError("platforms in multinative.json must be a JSON object")
+    platforms = list(config.get("platforms", {}))
+    if not platforms:
+        raise ScaffoldError("multinative.json lists no platforms")
+
+    spec_source = templates / "spec" / str(config.get("spec_language", "en"))
+    if not spec_source.is_dir():
+        spec_source = templates / "spec" / "en"
+    plan: List[Tuple[str, Path]] = [("spec", spec_source)]
+    plan += [(key, templates / key) for key in platforms]
+
+    for name, source in plan:
+        if not source.is_dir():
+            raise ScaffoldError("no template for '%s' in %s" % (name, templates))
+        if (repo / name).exists():
+            raise ScaffoldError("%s/ already exists; refusing to overwrite it" % name)
+
+    values = placeholders(config)
+    for name, source in plan:
+        render_tree(source, repo / name, values)
+    return [name for name, _ in plan]
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Scaffold a multinative app repository from multinative.json."
+    )
+    parser.add_argument("repo", help="target repository containing multinative.json")
+    parser.add_argument(
+        "--templates", default=str(TEMPLATES), help="templates folder (default: the plugin's)"
+    )
+    args = parser.parse_args(argv)
+    try:
+        created = scaffold(Path(args.repo).resolve(), Path(args.templates).resolve())
+    except ScaffoldError as error:
+        print("scaffold: %s" % error, file=sys.stderr)
+        return 2
+    print("created: %s" % ", ".join(created))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
