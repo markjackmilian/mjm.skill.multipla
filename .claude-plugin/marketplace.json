@@ -1,5 +1,6 @@
 {
   "name": "markjackmilian",
+  "description": "Plugins by markjackmilian: native multi-platform app development driven by one functional spec.",
   "owner": { "name": "markjackmilian" },
   "plugins": [
     {
