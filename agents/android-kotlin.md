@@ -37,7 +37,7 @@ If the brief names no scenario ID, stop and say so.
 5. Run `./run-tests.sh` again. Every test must pass, including earlier scenarios.
 6. Send the report.
 
-`./run-tests.sh` starts the emulator when needed and can take more than ten minutes the first time. Run it with a timeout of at least 15 minutes. Its full log is `android/build/gradle-test.log`.
+`./run-tests.sh` starts the emulator when needed and can take more than ten minutes the first time. Run it in the background and wait for it to finish; a foreground command is cut off after 10 minutes. Its full log is `android/build/gradle-test.log`.
 
 ## Tests
 

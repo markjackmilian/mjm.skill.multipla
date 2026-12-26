@@ -37,7 +37,7 @@ If the brief names no scenario ID, stop and say so.
 5. Run `./run-tests.sh` again. Every test must pass, including earlier scenarios.
 6. Send the report.
 
-`./run-tests.sh` takes several minutes. Run it with a timeout of at least 10 minutes. Its full log is `ios/build/xcodebuild.log`.
+`./run-tests.sh` takes several minutes. Run it in the background and wait for it to finish; a foreground command is cut off after 10 minutes. Its full log is `ios/build/xcodebuild.log`.
 
 ## Tests
 
