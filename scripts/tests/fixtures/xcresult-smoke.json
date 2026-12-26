@@ -1,0 +1,36 @@
+{
+  "testNodes": [
+    {
+      "children": [
+        {
+          "children": [
+            {
+              "children": [
+                {
+                  "duration": "5s",
+                  "durationInSeconds": 5.982308030128479,
+                  "name": "test_SC001_appLaunches()",
+                  "nodeIdentifier": "SmokeUITests/test_SC001_appLaunches()",
+                  "nodeIdentifierURL": "test://com.apple.xcode/SmokeApp/SmokeAppUITests/SmokeUITests/test_SC001_appLaunches",
+                  "nodeType": "Test Case",
+                  "result": "Passed"
+                }
+              ],
+              "name": "SmokeUITests",
+              "nodeIdentifierURL": "test://com.apple.xcode/SmokeApp/SmokeAppUITests/SmokeUITests",
+              "nodeType": "Test Suite",
+              "result": "Passed"
+            }
+          ],
+          "name": "SmokeAppUITests",
+          "nodeIdentifierURL": "test://com.apple.xcode/SmokeApp/SmokeAppUITests",
+          "nodeType": "UI test bundle",
+          "result": "Passed"
+        }
+      ],
+      "name": "SmokeApp",
+      "nodeType": "Test Plan",
+      "result": "Passed"
+    }
+  ]
+}

@@ -495,5 +495,15 @@ class CliTest(RepoCase):
         self.assertFalse((self.repo / "trace" / "report.md").exists())
 
 
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+
+class RealResultsTest(RepoCase):
+    def test_real_xcresult_sample(self):
+        sample = (FIXTURES / "xcresult-smoke.json").read_text(encoding="utf-8")
+        write(self.repo / "ios" / "build" / "test-results.json", sample)
+        self.assertEqual(t.read_xcresult_json(self.repo), {"test_SC001_appLaunches": t.PASS})
+
+
 if __name__ == "__main__":
     unittest.main()
