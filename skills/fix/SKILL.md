@@ -9,7 +9,7 @@ A bug is a difference between what the app does and what it should do. The spec 
 
 ## Rules
 
-1. **Spec first.** Every fix starts with a regression scenario in the spec.
+1. **Spec first.** Every fix starts from a regression scenario in the spec: a new one, or the existing one that already describes the case.
 2. **Isolated agents.** Never describe one platform's code to another platform's agent.
 3. **Every platform gets the regression test**, including those where the bug was not seen. There it either passes at once, which proves the platform is not affected, or it reveals the same bug.
 4. **Done means aligned.** The traceability check must exit with 0.
@@ -66,6 +66,8 @@ Removed: none
 Read: spec/features/<file>, spec/product.md, spec/brand/tokens.json
 Observed bug: <what the user saw, only in the brief of the platform where it was seen>
 ```
+
+When step 2 found an existing scenario, the brief says `Implement: none` and `Changed: SC-<nnn>` instead.
 
 Each agent writes the test first. Where the test fails, the agent fixes the app code. Where it passes at once, the agent changes no app code and says so in its report.
 

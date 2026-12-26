@@ -29,7 +29,7 @@ If the repository is not aligned, show the matrix and offer to realign it before
 
 - `not run` cells only mean the tests have not been run in this checkout (test results are not committed). Run that platform's `run-tests.sh` in the background, wait for it to finish, and check again; a foreground command is cut off after 10 minutes.
 - `missing` and `fail` cells on scenarios that are already in the spec need no spec change. Go straight to step 5 and dispatch the platform that is behind, with the `missing` IDs under `Implement` and the `fail` IDs under `Changed`, then continue from step 6.
-- A test without a scenario is deleted by its platform's agent: dispatch it with the ID under `Removed`.
+- A test without a scenario is deleted by its platform's agent: dispatch it with the scenario ID under `Removed`, or with the test's name there when the name carries no scenario ID.
 
 Start the new feature only when the repository is aligned, or when the user chooses to continue anyway.
 
@@ -81,11 +81,11 @@ Start one agent per active platform, all in the same message so they run in para
 Repository: <absolute path>
 Implement: <new scenario IDs that apply to this platform, or "none">
 Changed: <IDs whose text changed, or "none">
-Removed: <IDs deleted from the spec, or "none">
+Removed: <IDs deleted from the spec or that no longer apply to this platform, or "none">
 Read: spec/features/<file>, spec/product.md, spec/brand/tokens.json
 ```
 
-Leave out a platform when no scenario in the change applies to it.
+Leave out a platform only when all three lists would be `none` for it.
 
 When the change restricts an existing scenario to one platform with a `Platforms:` line, put its ID under `Removed` in the brief of the platform it no longer applies to, so that agent deletes its test.
 
@@ -101,13 +101,15 @@ When the change restricts an existing scenario to one platform with a `Platforms
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 ```
 
-If the exit code is not 0, read the matrix, dispatch the agent of the platform that is behind with the IDs involved, and check again. When it is 0, commit each platform separately, then the report. Skip a commit whose folder has no changes:
+If the exit code is not 0, read the matrix. `not run` cells need only that platform's `run-tests.sh`, run in the background until it finishes. For `missing` or `fail` cells, dispatch that platform's agent again with the IDs involved, then check again. When it is 0, commit each platform separately, then the report. Skip a commit whose folder has no changes:
 
 ```bash
 git add ios && git commit -m "feat(ios): F-<nnn> <title>"
 git add android && git commit -m "feat(android): F-<nnn> <title>"
 git add trace && git commit -m "chore: update traceability report"
 ```
+
+For realignment work from step 1, use `fix(<platform>): realign with the spec` as the commit message.
 
 ### 8. Summary
 

@@ -21,12 +21,12 @@ The brief gives you:
 
 - `Repository`: absolute path of the app repository.
 - `Implement`: scenario IDs that need a test and code.
-- `Changed`: scenario IDs whose text changed; update their tests and the code.
-- `Removed`: scenario IDs deleted from the spec; delete their tests and the code only they needed.
+- `Changed`: scenario IDs whose text changed or whose test fails; make their tests follow the scenario and the code pass them.
+- `Removed`: scenario IDs deleted from the spec or that no longer apply to this platform, and tests named there that belong to no scenario; delete those tests and the code only they needed.
 - `Read`: the spec files that matter.
 - `Observed bug` (optional): what a user saw on this platform.
 
-If the brief names no scenario ID, stop and say so.
+If the brief names no scenario ID and no test, stop and say so.
 
 ## Work cycle
 
@@ -71,7 +71,7 @@ End with exactly this structure:
 - Tests: 5 run, 0 failed
 - Spec questions:
   - SC-004: <the question, and the options you see>
-- Stopped: none <or one line per stopped scenario, as below>
+- Stopped: <"none", or one line per stopped scenario, as below>
   - SC-005: <what you tried in each attempt, and the last failure output>
 - Notes: <anything the orchestrator should know, or "none">
 ```
