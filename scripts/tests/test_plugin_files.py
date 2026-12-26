@@ -22,6 +22,7 @@ def frontmatter(path):
 
 class AgentsTest(unittest.TestCase):
     AGENTS = {"ios-swift": "android/", "android-kotlin": "ios/"}
+    REPORT_HEADINGS = {"ios-swift": "## iOS report", "android-kotlin": "## Android report"}
 
     def test_frontmatter(self):
         for name in self.AGENTS:
@@ -40,8 +41,9 @@ class AgentsTest(unittest.TestCase):
     def test_each_agent_defines_the_report_format(self):
         for name in self.AGENTS:
             text = (ROOT / "agents" / (name + ".md")).read_text(encoding="utf-8")
-            for heading in ["- Scenarios:", "- Tests:", "- Spec questions:", "- Stopped:", "- Notes:"]:
-                self.assertIn(heading, text, "%s %s" % (name, heading))
+            self.assertIn("\n%s\n" % self.REPORT_HEADINGS[name], text, name)
+            for label in ["- Scenarios:", "- Tests:", "- Spec questions:", "- Stopped:", "- Notes:"]:
+                self.assertIn(label, text, "%s %s" % (name, label))
 
 
 class SkillsTest(unittest.TestCase):
