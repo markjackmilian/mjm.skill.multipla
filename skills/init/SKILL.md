@@ -1,0 +1,103 @@
+---
+name: init
+description: Use when starting a new multinative app repository. Asks the product type and the platforms, checks the native toolchains, scaffolds the functional spec and one native project per platform, and proves the build and test chain with a single launch scenario.
+---
+
+# multinative: init
+
+Create an app repository where the functional spec is the only thing the platforms share. Each platform gets its own native project; acceptance scenarios with stable IDs keep them aligned.
+
+## Rules
+
+- Ask one question at a time and propose a default for each.
+- Install nothing without the user's explicit consent.
+- The scaffold is valid only when the traceability check exits with 0. Do not move on before that.
+
+## Steps
+
+### 1. Target folder
+
+Work in the current directory. If it already contains `multinative.json`, `spec/`, `ios/` or `android/`, stop and suggest `/multinative:status` instead.
+
+### 2. Wizard
+
+Ask, in this order:
+
+1. **Product type.** Only `mobile` is supported. If the user wants desktop or web, say it is not available yet and stop.
+2. **Platforms.** `ios`, `android` or both.
+3. **App name.** It must contain letters and must not start with a digit. It may contain only letters, digits, spaces, hyphens, underscores, dots and straight apostrophes.
+4. **Identifiers.** A reverse-DNS identifier, by default the same for the iOS bundle ID and the Android application ID.
+5. **Minimum OS.** Defaults: iOS `18.0`, Android `minSdk` `26`.
+6. **Spec language.** The language the functional spec is written in, as a two-letter code. Spec templates exist for `en` and `it`; other languages start from the English template.
+
+### 3. Toolchain check
+
+Run the checks for the chosen platforms and show the result as a list.
+
+- Always: `python3 --version` (3.9 or later).
+- iOS: `xcodebuild -version`, `xcodegen --version`, `xcrun simctl list devices available`. Pick the simulator: prefer the newest plain iPhone and confirm the choice with the user.
+- Android: `java -version`, the folder `${ANDROID_HOME:-$HOME/Library/Android/sdk}/platforms/android-36`, and `"${ANDROID_HOME:-$HOME/Library/Android/sdk}/emulator/emulator" -list-avds`. Pick the AVD and confirm the choice with the user.
+
+If something is missing, stop and say how to install it (`brew install xcodegen`, Xcode from the App Store, the SDK platform and an AVD from Android Studio). Continue only when every check passes.
+
+### 4. Configuration
+
+Write `multinative.json` and show it to the user before continuing:
+
+```json
+{
+  "product": "mobile",
+  "name": "<app name>",
+  "spec_language": "<code>",
+  "platforms": {
+    "ios": { "bundle_id": "<id>", "min_os": "<version>", "simulator": "<simulator name>" },
+    "android": { "application_id": "<id>", "min_sdk": <number>, "avd": "<avd name>" }
+  }
+}
+```
+
+Include only the chosen platforms.
+
+### 5. Scaffold
+
+Run `git init` if the folder is not a git repository yet, then:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.py" .
+```
+
+### 6. Prove the chain
+
+Run each platform's tests, then the traceability check:
+
+```bash
+ios/run-tests.sh
+android/run-tests.sh
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
+```
+
+The first run compiles everything and starts the simulator and the emulator. Run the two platform scripts in the background and wait for both to finish; a foreground command is cut off after 10 minutes.
+
+The check must exit with 0 and show `SC-001` passing on every platform. If it does not, this is a toolchain problem and not a feature problem: read `ios/build/xcodebuild.log` or `android/build/gradle-test.log`, explain the cause to the user and fix it before going on.
+
+### 7. First commit
+
+```bash
+git add -A
+git commit -m "chore: scaffold multinative app"
+```
+
+### 8. Product and brand
+
+Guide the user through `spec/product.md`, one section at a time: purpose, glossary, data model. Use plain words and no technology names. Then review `spec/brand/tokens.json` with the user: the four colors in light and dark, and the typography family. Commit:
+
+```bash
+git add spec
+git commit -m "spec: product and brand"
+```
+
+The platform agents apply the brand tokens when they implement the first feature.
+
+### 9. Next step
+
+Show the matrix from `trace/report.md` and offer `/multinative:feature` for the first real feature.
