@@ -1,9 +1,9 @@
 #!/bin/bash
 # Runs the iOS UI tests and leaves the outcomes in build/test-results.json.
 set -uo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 2
 mkdir -p build
-rm -rf build/Test.xcresult build/test-results.json
+rm -rf build/Test.xcresult build/test-results.json build/xcodebuild.log
 
 xcodegen generate --quiet || exit 2
 

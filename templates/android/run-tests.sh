@@ -2,7 +2,7 @@
 # Runs the Android UI tests on an emulator. JUnit XML results end up in
 # app/build/outputs/androidTest-results/.
 set -uo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 2
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 ADB="$ANDROID_HOME/platform-tools/adb"
 mkdir -p build
@@ -16,20 +16,33 @@ if ! "$ADB" devices | grep -qE "^emulator-[0-9]+[[:space:]]"; then
   EMULATOR_PID=$!
 fi
 
-# Only emulators are queried and used, never an attached phone.
+# Prints the first emulator that has finished booting. Only emulators are
+# queried and used, never an attached phone.
+booted_emulator() {
+  local serial
+  for serial in $("$ADB" devices | awk '/^emulator-[0-9]+[[:space:]]+device$/ { print $1 }'); do
+    if [ "$("$ADB" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+      echo "$serial"
+      return
+    fi
+  done
+}
+
 SERIAL=""
 for _ in $(seq 1 120); do
-  if [ "$("$ADB" -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
-    SERIAL="$("$ADB" devices | awk '/^emulator-[0-9]+[[:space:]]+device$/ { print $1; exit }')"
-    [ -n "$SERIAL" ] && break
-  fi
+  SERIAL="$(booted_emulator)"
+  [ -n "$SERIAL" ] && break
   if [ -n "$EMULATOR_PID" ] && ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
     break
   fi
   sleep 2
 done
 if [ -z "$SERIAL" ]; then
-  echo "emulator __ANDROID_AVD__ did not boot; see build/emulator.log"
+  if [ -n "$EMULATOR_PID" ]; then
+    echo "emulator __ANDROID_AVD__ did not boot; see build/emulator.log"
+  else
+    echo "an emulator was already listed by adb but did not finish booting; check 'adb devices'"
+  fi
   exit 2
 fi
 export ANDROID_SERIAL="$SERIAL"

@@ -7,6 +7,7 @@ final class SmokeUITests: XCTestCase {
         app.launchArguments = ["-resetState"]
         app.launch()
 
-        XCTAssertTrue(app.staticTexts["app.root"].waitForExistence(timeout: 10))
+        let root = app.descendants(matching: .any)["app.root"].firstMatch
+        XCTAssertTrue(root.waitForExistence(timeout: 10))
     }
 }
