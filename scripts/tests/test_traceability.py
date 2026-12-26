@@ -188,6 +188,22 @@ class ParseScenariosTest(RepoCase):
             t.parse_scenarios(self.repo)
         self.assertIn("SC-002", str(raised.exception))
 
+    def test_scenario_id_must_have_three_digits(self):
+        self.feature("### SC-12 Titolo\n")
+        with self.assertRaises(t.TraceError) as raised:
+            t.parse_scenarios(self.repo)
+        self.assertIn("SC-12", str(raised.exception))
+
+    def test_scenario_heading_needs_a_title(self):
+        self.feature("### SC-003\n")
+        with self.assertRaises(t.TraceError):
+            t.parse_scenarios(self.repo)
+
+    def test_scenario_heading_must_be_level_three(self):
+        self.feature("## SC-004 Titolo\n")
+        with self.assertRaises(t.TraceError):
+            t.parse_scenarios(self.repo)
+
     def test_no_features_folder_gives_no_scenarios(self):
         self.assertEqual(t.parse_scenarios(self.repo), [])
 

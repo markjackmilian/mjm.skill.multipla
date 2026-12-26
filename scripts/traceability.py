@@ -22,6 +22,7 @@ NOT_RUN = "not_run"
 NOT_APPLICABLE = "n/a"
 
 SCENARIO_HEADING = re.compile(r"^###\s+SC-(\d{3})\s+(.*\S)\s*$")
+SCENARIO_LIKE_HEADING = re.compile(r"^#{1,6}\s+SC-")
 ANY_HEADING = re.compile(r"^#{1,6}\s")
 PLATFORMS_LINE = re.compile(
     r"^\s*-\s*(?:Piattaforme|Platforms)\s*:\s*(.+?)\s*$", re.IGNORECASE
@@ -59,6 +60,10 @@ def parse_scenarios(repo: Path) -> List[Scenario]:
                 current = Scenario(id=scenario_id, title=heading.group(2), file=path.name)
                 scenarios.append(current)
                 continue
+            if SCENARIO_LIKE_HEADING.match(line):
+                raise TraceError(
+                    "malformed scenario heading in %s: %s" % (path.name, line.strip())
+                )
             if ANY_HEADING.match(line):
                 current = None
                 continue
