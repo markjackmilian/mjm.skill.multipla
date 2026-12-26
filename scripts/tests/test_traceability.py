@@ -504,6 +504,15 @@ class RealResultsTest(RepoCase):
         write(self.repo / "ios" / "build" / "test-results.json", sample)
         self.assertEqual(t.read_xcresult_json(self.repo), {"test_SC001_appLaunches": t.PASS})
 
+    def test_real_junit_sample(self):
+        sample = (FIXTURES / "junit-smoke.xml").read_text(encoding="utf-8")
+        write(
+            self.repo / "android" / "app" / "build" / "outputs" / "androidTest-results"
+            / "connected" / "debug" / "TEST-real.xml",
+            sample,
+        )
+        self.assertEqual(t.read_junit_xml(self.repo), {"sc001_appLaunches": t.PASS})
+
 
 if __name__ == "__main__":
     unittest.main()
