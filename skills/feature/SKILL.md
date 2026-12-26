@@ -25,7 +25,13 @@ Check that `multinative.json` exists; if not, suggest `/multinative:init`. Then 
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 ```
 
-If the repository is not aligned, show the matrix and recommend fixing that first. Continue only if the user chooses to.
+If the repository is not aligned, show the matrix and offer to realign it before anything else:
+
+- `not run` cells only mean the tests have not been run in this checkout (test results are not committed). Run that platform's `run-tests.sh` in the background, wait for it to finish, and check again; a foreground command is cut off after 10 minutes.
+- `missing` and `fail` cells on scenarios that are already in the spec need no spec change. Go straight to step 5 and dispatch the platform that is behind, with the `missing` IDs under `Implement` and the `fail` IDs under `Changed`, then continue from step 6.
+- A test without a scenario is deleted by its platform's agent: dispatch it with the ID under `Removed`.
+
+Start the new feature only when the repository is aligned, or when the user chooses to continue anyway.
 
 ### 2. Functional dialogue
 
@@ -81,6 +87,8 @@ Read: spec/features/<file>, spec/product.md, spec/brand/tokens.json
 
 Leave out a platform when no scenario in the change applies to it.
 
+When the change restricts an existing scenario to one platform with a `Platforms:` line, put its ID under `Removed` in the brief of the platform it no longer applies to, so that agent deletes its test.
+
 ### 6. Handle the reports
 
 - **Spec questions.** Put each question to the user, write the answer into the spec, commit it as `spec: clarify SC-<nnn>`, and dispatch again every platform that scenario applies to, with the ID under `Changed`. Do this even for platforms that did not ask: they may have guessed differently.
@@ -93,7 +101,7 @@ Leave out a platform when no scenario in the change applies to it.
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 ```
 
-If the exit code is not 0, read the matrix, dispatch the agent of the platform that is behind with the IDs involved, and check again. When it is 0, commit each platform separately, then the report:
+If the exit code is not 0, read the matrix, dispatch the agent of the platform that is behind with the IDs involved, and check again. When it is 0, commit each platform separately, then the report. Skip a commit whose folder has no changes:
 
 ```bash
 git add ios && git commit -m "feat(ios): F-<nnn> <title>"

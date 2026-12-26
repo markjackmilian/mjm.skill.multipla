@@ -33,6 +33,8 @@ Read the feature files and find what the spec says about this behaviour.
 
 Tell the user the class and why. For a spec gap, ask the user what the behaviour should be before writing anything.
 
+If a scenario for exactly this case already exists, do not add another: skip step 3 and dispatch in step 4 with `Implement: none` and that ID under `Changed`. If the agent of the platform where the bug was seen reports that the scenario does not reproduce it, come back to step 3 and write a scenario that does.
+
 ### 3. Regression scenario
 
 Add a scenario to the feature file it belongs to, with the next free ID (IDs are never reused):
@@ -79,7 +81,7 @@ Each agent writes the test first. Where the test fails, the agent fixes the app 
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 ```
 
-When the exit code is 0, commit each platform that changed, then the report:
+If the exit code is not 0, read the matrix. `not run` cells need only that platform's `run-tests.sh`, run in the background until it finishes. For `missing` or `fail` cells, dispatch that platform's agent again with the IDs involved, then check again. When the exit code is 0, commit each platform that changed, then the report. Skip a commit whose folder has no changes:
 
 ```bash
 git add ios && git commit -m "fix(ios): SC-<nnn> <title>"
