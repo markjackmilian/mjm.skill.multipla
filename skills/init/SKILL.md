@@ -36,7 +36,7 @@ Run the checks for the chosen platforms and show the result as a list.
 
 - Always: `python3 --version` (3.9 or later).
 - iOS: `xcodebuild -version`, `xcodegen --version`, `xcrun simctl list devices available`. Pick the simulator: prefer the newest plain iPhone and confirm the choice with the user.
-- Android: `java -version`, the folder `${ANDROID_HOME:-$HOME/Library/Android/sdk}/platforms/android-36`, and `"${ANDROID_HOME:-$HOME/Library/Android/sdk}/emulator/emulator" -list-avds`. Pick the AVD and confirm the choice with the user.
+- Android: `java -version`, the folder `${ANDROID_HOME:-$HOME/Library/Android/sdk}/platforms/android-36`, and `"${ANDROID_HOME:-$HOME/Library/Android/sdk}/emulator/emulator" -list-avds`. The JDK must be version 17 to 24: the pinned Gradle 8.14 does not run on newer ones. Pick the AVD and confirm the choice with the user.
 
 If something is missing, stop and say how to install it (`brew install xcodegen`, Xcode from the App Store, the SDK platform and an AVD from Android Studio). Continue only when every check passes.
 

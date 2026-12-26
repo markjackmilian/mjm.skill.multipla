@@ -29,7 +29,7 @@ A feature file describes rules, screens and scenarios:
 - Then: `items.list` contains a row with the text "Milk"
 ```
 
-The identifiers in backticks are accessibility identifiers that every platform must expose. Each platform implements the scenario as a native UI test whose name carries the ID (`test_SC002_addItem` in XCUITest, `sc002_addItem` in Compose UI Test). A feature is done when its row is green on every platform:
+The identifiers in backticks are names every platform must expose to its UI tests: accessibility identifiers on iOS, test tags on Android. Each platform implements the scenario as a native UI test whose name carries the ID (`test_SC002_addItem` in XCUITest, `sc002_addItem` in Compose UI Test). A feature is done when the rows of all its scenarios are green on every platform:
 
 ```
 | Scenario | iOS | Android |
@@ -63,9 +63,11 @@ Four rules hold everything together:
 
 ## Requirements
 
+You need the toolchain only for the platforms you choose.
+
 - macOS with Python 3.9 or later
-- iOS: Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen), an iOS simulator
-- Android: JDK 17 or later, the Android SDK with platform 36 and Build-Tools 35.0.0 (Gradle downloads the Build-Tools on the first build if they are missing), an emulator image
+- iOS: Xcode 16 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen), an iOS simulator
+- Android: JDK 17 to 24 (21 recommended; the pinned Gradle 8.14 does not run on newer JDKs), the Android SDK with platform 36 and Build-Tools 35.0.0 (Gradle downloads the Build-Tools on the first build if they are missing), an emulator image
 
 ## Limits of version 0.1
 
@@ -81,8 +83,10 @@ Four rules hold everything together:
 ```bash
 python3 -m unittest discover -s scripts/tests -v
 claude plugin validate .
-claude --plugin-dir .
+claude --plugin-dir /path/to/multinative
 ```
+
+Run the last command from an empty folder: `/multinative:init` scaffolds into the current directory.
 
 ## License
 
