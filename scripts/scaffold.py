@@ -11,6 +11,7 @@ import json
 import re
 import shutil
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -34,13 +35,26 @@ class ScaffoldError(Exception):
     """The repository cannot be scaffolded as requested."""
 
 
+def is_safe_in_name(character: str) -> bool:
+    """Letters and their marks in any script, digits and a little punctuation."""
+    category = unicodedata.category(character)
+    return category[0] in "LM" or category == "Nd" or character in " -_.'"
+
+
 def placeholders(config: dict) -> Dict[str, str]:
     name = str(config.get("name", "")).strip()
-    target = re.sub(r"[^A-Za-z0-9]", "", name)
+    if not all(is_safe_in_name(character) for character in name):
+        raise ScaffoldError(
+            "name may contain only letters, digits, spaces, hyphens, underscores, dots"
+            " and apostrophes: %s" % name
+        )
+    target = re.sub(r"[^A-Za-z0-9]", "", unicodedata.normalize("NFKD", name))
     if not target or target[0].isdigit():
         raise ScaffoldError("name must contain letters and must not start with a digit")
     values = {"__APP_NAME__": name, "__APP_TARGET__": target}
     for key, settings in config.get("platforms", {}).items():
+        if not isinstance(settings, dict):
+            raise ScaffoldError("platforms.%s in multinative.json must be a JSON object" % key)
         for field, placeholder in PLATFORM_FIELDS.get(key, {}).items():
             if field not in settings:
                 raise ScaffoldError("platforms.%s.%s is missing in multinative.json" % (key, field))
@@ -64,11 +78,11 @@ def render_tree(source: Path, destination: Path, values: Dict[str, str]) -> None
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         try:
-            text = path.read_text(encoding="utf-8")
+            text = path.read_bytes().decode("utf-8")
         except UnicodeDecodeError:
             shutil.copy2(str(path), str(target))
             continue
-        target.write_text(substitute(text, values), encoding="utf-8")
+        target.write_bytes(substitute(text, values).encode("utf-8"))
         shutil.copymode(str(path), str(target))
 
 
@@ -87,6 +101,9 @@ def scaffold(repo: Path, templates: Path = TEMPLATES) -> List[str]:
     platforms = list(config.get("platforms", {}))
     if not platforms:
         raise ScaffoldError("multinative.json lists no platforms")
+    unknown = [key for key in platforms if key not in PLATFORM_FIELDS]
+    if unknown:
+        raise ScaffoldError("unknown platform in multinative.json: %s" % ", ".join(unknown))
 
     spec_source = templates / "spec" / str(config.get("spec_language", "en"))
     if not spec_source.is_dir():

@@ -145,8 +145,9 @@ class ScaffoldTest(ScaffoldCase):
 
     def test_name_must_give_a_valid_target(self):
         self.config(name="123")
-        with self.assertRaises(s.ScaffoldError):
+        with self.assertRaises(s.ScaffoldError) as raised:
             self.run_scaffold()
+        self.assertIn("name", str(raised.exception))
 
     def test_missing_platform_field_is_an_error(self):
         self.config(platforms={"ios": {"bundle_id": "com.example.spesa"}})
@@ -163,6 +164,41 @@ class ScaffoldTest(ScaffoldCase):
                     self.run_scaffold()
                 self.assertIn("multinative.json", str(raised.exception))
                 self.assertNotIn("lists no platforms", str(raised.exception))
+
+    def test_keeps_crlf_line_endings(self):
+        self.config()
+        template = self.templates / "android" / "gradlew.bat"
+        template.write_bytes(b"@rem __APP_NAME__\r\nexit\r\n")
+        self.run_scaffold()
+        self.assertEqual(
+            (self.repo / "android" / "gradlew.bat").read_bytes(),
+            b"@rem La Spesa\r\nexit\r\n",
+        )
+
+    def test_platform_settings_must_be_an_object(self):
+        self.config(platforms={"ios": None})
+        with self.assertRaises(s.ScaffoldError) as raised:
+            self.run_scaffold()
+        self.assertIn("ios", str(raised.exception))
+
+    def test_spec_is_not_a_platform(self):
+        self.config(platforms={"spec": {}})
+        with self.assertRaises(s.ScaffoldError) as raised:
+            self.run_scaffold()
+        self.assertIn("spec", str(raised.exception))
+        self.assertFalse((self.repo / "spec").exists())
+
+    def test_accented_letters_keep_their_base_letter(self):
+        self.config(name="Caffè Bar")
+        self.run_scaffold()
+        self.assertTrue((self.repo / "ios" / "App" / "CaffeBarApp.swift").is_file())
+        self.assertEqual(self.read("spec/product.md"), "# Caffè Bar (it)\n")
+
+    def test_name_with_unsafe_characters_is_an_error(self):
+        self.config(name="Tom & Jerry")
+        with self.assertRaises(s.ScaffoldError) as raised:
+            self.run_scaffold()
+        self.assertIn("name", str(raised.exception))
 
 
 class CliTest(ScaffoldCase):
