@@ -100,6 +100,8 @@ def read_xcresult_json(repo: Path) -> Dict[str, str]:
         document = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as error:
         raise TraceError("%s is not valid JSON: %s" % (path, error))
+    if not isinstance(document, dict):
+        raise TraceError("%s does not contain a JSON object" % path)
     outcomes: Dict[str, str] = {}
 
     def walk(node: dict) -> None:
@@ -157,17 +159,32 @@ PLATFORMS: Dict[str, Platform] = {
         key="android",
         label="Android",
         test_glob="android/app/src/androidTest/**/*.kt",
-        test_func=re.compile(r"@Test\s+(?:@\w+(?:\([^)]*\))?\s+)*fun\s+(\w+)\s*\("),
+        test_func=re.compile(
+            r"@Test(?:\([^)]*\))?\s+(?:@\w+(?:\([^)]*\))?\s+)*"
+            r"(?:(?:public|internal)\s+)?fun\s+(\w+)\s*\("
+        ),
         read_results=read_junit_xml,
     ),
 }
+
+
+# String literals are matched first so that "https://x" or "image/*" is not a comment.
+_STRING_OR_COMMENT = re.compile(
+    r'(?P<string>"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*")|/\*[\s\S]*?\*/|//[^\n]*'
+)
+
+
+def _strip_comments(text: str) -> str:
+    """Replace Swift and Kotlin comments with a space, leaving string literals alone."""
+    return _STRING_OR_COMMENT.sub(lambda match: match.group("string") or " ", text)
 
 
 def find_tests(repo: Path, platform: Platform) -> Dict[str, Optional[str]]:
     """Map every test function of a platform to the scenario id in its name."""
     tests: Dict[str, Optional[str]] = {}
     for path in sorted(repo.glob(platform.test_glob)):
-        for match in platform.test_func.finditer(path.read_text(encoding="utf-8")):
+        source = _strip_comments(path.read_text(encoding="utf-8"))
+        for match in platform.test_func.finditer(source):
             name = match.group(1)
             scenario = TEST_SCENARIO_ID.search(name)
             tests[name] = "SC-" + scenario.group(1) if scenario else None

@@ -243,6 +243,33 @@ class FindTestsTest(RepoCase):
             t.find_tests(self.repo, t.PLATFORMS["android"]), {"desc001_isNotAnId": None}
         )
 
+    def test_android_accepts_annotation_arguments_and_modifiers(self):
+        self.android_tests(
+            "@Test(timeout = 5000)\nfun sc001_a() {}\n\n"
+            "@Test\npublic fun sc002_b() {}\n\n"
+            "@Test // note\ninternal fun sc003_c() {}\n"
+        )
+        self.assertEqual(
+            t.find_tests(self.repo, t.PLATFORMS["android"]),
+            {"sc001_a": "SC-001", "sc002_b": "SC-002", "sc003_c": "SC-003"},
+        )
+
+    def test_ios_ignores_commented_out_tests(self):
+        self.ios_tests(
+            "// func test_SC001_a() {}\n/*\nfunc test_SC002_b() {}\n*/\nfunc test_SC003_c() {}\n"
+        )
+        self.assertEqual(
+            t.find_tests(self.repo, t.PLATFORMS["ios"]), {"test_SC003_c": "SC-003"}
+        )
+
+    def test_android_ignores_commented_out_tests(self):
+        self.android_tests(
+            "// @Test\n// fun sc001_a() {}\n/* @Test fun sc002_b() {} */\n@Test\nfun sc003_c() {}\n"
+        )
+        self.assertEqual(
+            t.find_tests(self.repo, t.PLATFORMS["android"]), {"sc003_c": "SC-003"}
+        )
+
     def test_no_test_folder_gives_no_tests(self):
         self.assertEqual(t.find_tests(self.repo, t.PLATFORMS["ios"]), {})
 
@@ -285,6 +312,11 @@ class ReadResultsTest(RepoCase):
 
     def test_broken_result_file_is_an_error(self):
         write(self.repo / "ios" / "build" / "test-results.json", "{not json")
+        with self.assertRaises(t.TraceError):
+            t.read_xcresult_json(self.repo)
+
+    def test_result_file_with_wrong_shape_is_an_error(self):
+        write(self.repo / "ios" / "build" / "test-results.json", "[]")
         with self.assertRaises(t.TraceError):
             t.read_xcresult_json(self.repo)
 
