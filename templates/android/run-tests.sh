@@ -6,25 +6,33 @@ cd "$(dirname "$0")"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 ADB="$ANDROID_HOME/platform-tools/adb"
 mkdir -p build
-rm -rf app/build/outputs/androidTest-results
+rm -rf app/build/outputs/androidTest-results build/gradle-test.log
 
-if ! "$ADB" devices | grep -qE "^emulator-[0-9]+[[:space:]]+device$"; then
+# An emulator that is listed in any state is running or still starting.
+EMULATOR_PID=""
+if ! "$ADB" devices | grep -qE "^emulator-[0-9]+[[:space:]]"; then
   nohup "$ANDROID_HOME/emulator/emulator" -avd "__ANDROID_AVD__" -no-snapshot-save \
     > build/emulator.log 2>&1 &
-  "$ADB" wait-for-device
-  BOOTED=""
-  for _ in $(seq 1 120); do
-    if [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
-      BOOTED="yes"
-      break
-    fi
-    sleep 2
-  done
-  if [ -z "$BOOTED" ]; then
-    echo "emulator __ANDROID_AVD__ did not boot; see build/emulator.log"
-    exit 2
-  fi
+  EMULATOR_PID=$!
 fi
+
+# Only emulators are queried and used, never an attached phone.
+SERIAL=""
+for _ in $(seq 1 120); do
+  if [ "$("$ADB" -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+    SERIAL="$("$ADB" devices | awk '/^emulator-[0-9]+[[:space:]]+device$/ { print $1; exit }')"
+    [ -n "$SERIAL" ] && break
+  fi
+  if [ -n "$EMULATOR_PID" ] && ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+    break
+  fi
+  sleep 2
+done
+if [ -z "$SERIAL" ]; then
+  echo "emulator __ANDROID_AVD__ did not boot; see build/emulator.log"
+  exit 2
+fi
+export ANDROID_SERIAL="$SERIAL"
 
 ./gradlew connectedDebugAndroidTest > build/gradle-test.log 2>&1
 STATUS=$?

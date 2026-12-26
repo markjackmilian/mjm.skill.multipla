@@ -30,6 +30,19 @@ PLATFORM_FIELDS = {
     },
 }
 
+# The Android application ID becomes the Kotlin package, so none of its segments
+# may be a Kotlin hard keyword or a Java keyword or literal.
+RESERVED_WORDS = frozenset(
+    """
+    as break class continue do else false for fun if in interface is null object
+    package return super this throw true try typealias typeof val var when while
+    abstract assert boolean byte case catch char const default double enum extends
+    final finally float goto implements import instanceof int long native new
+    private protected public short static strictfp switch synchronized throws
+    transient void volatile
+    """.split()
+)
+
 
 class ScaffoldError(Exception):
     """The repository cannot be scaffolded as requested."""
@@ -39,6 +52,35 @@ def is_safe_in_name(character: str) -> bool:
     """Letters and their marks in any script, digits and a little punctuation."""
     category = unicodedata.category(character)
     return category[0] in "LM" or category == "Nd" or character in " -_.'"
+
+
+def check_application_id(value: str) -> None:
+    segments = value.split(".")
+    if len(segments) < 2 or not all(
+        re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", segment) for segment in segments
+    ):
+        raise ScaffoldError(
+            "platforms.android.application_id must have at least two dot-separated segments,"
+            " each starting with a letter and containing only letters, digits and"
+            " underscores: %s" % value
+        )
+    for segment in segments:
+        if segment in RESERVED_WORDS:
+            raise ScaffoldError(
+                "platforms.android.application_id contains the reserved word '%s': %s"
+                % (segment, value)
+            )
+
+
+def check_bundle_id(value: str) -> None:
+    segments = value.split(".")
+    if len(segments) < 2 or not all(
+        re.fullmatch(r"[A-Za-z0-9-]+", segment) for segment in segments
+    ):
+        raise ScaffoldError(
+            "platforms.ios.bundle_id must have at least two dot-separated segments"
+            " containing only letters, digits and hyphens: %s" % value
+        )
 
 
 def placeholders(config: dict) -> Dict[str, str]:
@@ -59,7 +101,10 @@ def placeholders(config: dict) -> Dict[str, str]:
             if field not in settings:
                 raise ScaffoldError("platforms.%s.%s is missing in multinative.json" % (key, field))
             values[placeholder] = str(settings[field])
+    if "__BUNDLE_ID__" in values:
+        check_bundle_id(values["__BUNDLE_ID__"])
     if "__APPLICATION_ID__" in values:
+        check_application_id(values["__APPLICATION_ID__"])
         values["__PACKAGE_PATH__"] = values["__APPLICATION_ID__"].replace(".", "/")
     return values
 

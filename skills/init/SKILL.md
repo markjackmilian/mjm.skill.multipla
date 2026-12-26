@@ -40,6 +40,8 @@ Run the checks for the chosen platforms and show the result as a list.
 
 If something is missing, stop and say how to install it (`brew install xcodegen`, Xcode from the App Store, the SDK platform and an AVD from Android Studio). Continue only when every check passes.
 
+The Android build uses Android Build-Tools 35.0.0. If `$ANDROID_HOME/build-tools/35.0.0` is missing, Gradle downloads it into the SDK during the first build: tell the user before running the tests and go on only with their consent.
+
 ### 4. Configuration
 
 Write `multinative.json` and show it to the user before continuing:

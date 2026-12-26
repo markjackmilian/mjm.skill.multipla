@@ -200,6 +200,34 @@ class ScaffoldTest(ScaffoldCase):
             self.run_scaffold()
         self.assertIn("name", str(raised.exception))
 
+    def test_application_id_with_a_keyword_segment_is_an_error(self):
+        self.config(platforms={
+            "android": dict(CONFIG["platforms"]["android"], application_id="in.example.app"),
+        })
+        with self.assertRaises(s.ScaffoldError) as raised:
+            self.run_scaffold()
+        self.assertIn("application_id", str(raised.exception))
+        self.assertIn("'in'", str(raised.exception))
+        self.assertFalse((self.repo / "android").exists())
+
+    def test_application_id_needs_two_valid_segments(self):
+        for value in ("app", "com.my-company.app", "com.1x.app"):
+            with self.subTest(value=value):
+                self.config(platforms={
+                    "android": dict(CONFIG["platforms"]["android"], application_id=value),
+                })
+                with self.assertRaises(s.ScaffoldError) as raised:
+                    self.run_scaffold()
+                self.assertIn("application_id", str(raised.exception))
+
+    def test_bundle_id_must_be_reverse_dns(self):
+        for value in ("app", "com.my_company.app", "com..app"):
+            with self.subTest(value=value):
+                self.config(platforms={"ios": dict(CONFIG["platforms"]["ios"], bundle_id=value)})
+                with self.assertRaises(s.ScaffoldError) as raised:
+                    self.run_scaffold()
+                self.assertIn("bundle_id", str(raised.exception))
+
 
 class CliTest(ScaffoldCase):
     def run_cli(self):
