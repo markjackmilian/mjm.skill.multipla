@@ -1,0 +1,196 @@
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import traceability as t  # noqa: E402
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+CONFIG = {
+    "product": "mobile",
+    "name": "Spesa",
+    "spec_language": "it",
+    "platforms": {
+        "ios": {"bundle_id": "com.example.spesa", "min_os": "18.0", "simulator": "iPhone 17"},
+        "android": {"application_id": "com.example.spesa", "min_sdk": 26, "avd": "Pixel_9_API_36"},
+    },
+}
+
+FEATURE = """# F-001 Lista della spesa
+
+## Regole
+- Un elemento ha un nome non vuoto.
+
+## Schermate
+### Lista
+- Contenuto: elenco `items.list`.
+
+## Scenari
+### SC-001 L'app si avvia
+- Dati: installazione pulita
+- Quando: avvio l'app
+- Allora: `app.root` è visibile
+
+### SC-002 Aggiungere un elemento
+- Dati: nessun elemento
+- Quando: tocco `items.add`
+- Allora: `items.list` contiene "Latte"
+"""
+
+IOS_TESTS = """import XCTest
+
+final class ListUITests: XCTestCase {
+    func makeApp() -> XCUIApplication { XCUIApplication() }
+
+    @MainActor
+    func test_SC001_appLaunches() {
+    }
+
+    @MainActor
+    func test_SC002_addItem() throws {
+    }
+}
+"""
+
+ANDROID_TESTS = """package com.example.spesa
+
+class ListTest {
+    private fun helper() {}
+
+    @Test
+    fun sc001_appLaunches() {
+    }
+
+    @Test fun sc002_addItem() {
+    }
+}
+"""
+
+
+class RepoCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name)
+
+    def config(self, **changes):
+        config = json.loads(json.dumps(CONFIG))
+        config.update(changes)
+        write(self.repo / "multinative.json", json.dumps(config))
+
+    def feature(self, text=FEATURE, name="F-001-lista.md"):
+        write(self.repo / "spec" / "features" / name, text)
+
+    def ios_tests(self, text=IOS_TESTS):
+        write(self.repo / "ios" / "UITests" / "ListUITests.swift", text)
+
+    def android_tests(self, text=ANDROID_TESTS):
+        write(
+            self.repo / "android" / "app" / "src" / "androidTest" / "java"
+            / "com" / "example" / "spesa" / "ListTest.kt",
+            text,
+        )
+
+    def ios_results(self, outcomes):
+        """outcomes: test name -> "Passed" | "Failed" | "Skipped"."""
+        cases = [
+            {"name": name + "()", "nodeType": "Test Case", "result": result}
+            for name, result in outcomes.items()
+        ]
+        tree = {
+            "testNodes": [
+                {
+                    "name": "Spesa",
+                    "nodeType": "Test Plan",
+                    "result": "Passed",
+                    "children": [
+                        {
+                            "name": "SpesaUITests",
+                            "nodeType": "UI test bundle",
+                            "children": [
+                                {"name": "ListUITests", "nodeType": "Test Suite", "children": cases}
+                            ],
+                        }
+                    ],
+                }
+            ]
+        }
+        write(self.repo / "ios" / "build" / "test-results.json", json.dumps(tree))
+
+    def android_results(self, outcomes, file="TEST-pixel.xml"):
+        """outcomes: test name -> "pass" | "fail" | "skip"."""
+        inner = {"pass": "", "fail": "<failure>boom</failure>", "skip": "<skipped/>"}
+        body = "".join(
+            '<testcase name="%s" classname="com.example.spesa.ListTest">%s</testcase>'
+            % (name, inner[result])
+            for name, result in outcomes.items()
+        )
+        write(
+            self.repo / "android" / "app" / "build" / "outputs" / "androidTest-results"
+            / "connected" / "debug" / file,
+            '<?xml version="1.0"?><testsuite name="x">%s</testsuite>' % body,
+        )
+
+    def green_repo(self):
+        self.config()
+        self.feature()
+        self.ios_tests()
+        self.android_tests()
+        self.ios_results({"test_SC001_appLaunches": "Passed", "test_SC002_addItem": "Passed"})
+        self.android_results({"sc001_appLaunches": "pass", "sc002_addItem": "pass"})
+
+
+class ParseScenariosTest(RepoCase):
+    def test_reads_ids_and_titles_in_order(self):
+        self.feature()
+        scenarios = t.parse_scenarios(self.repo)
+        self.assertEqual(
+            [(s.id, s.title) for s in scenarios],
+            [("SC-001", "L'app si avvia"), ("SC-002", "Aggiungere un elemento")],
+        )
+        self.assertEqual(scenarios[0].file, "F-001-lista.md")
+        self.assertIsNone(scenarios[0].platforms)
+
+    def test_ignores_headings_that_are_not_scenarios(self):
+        self.feature()
+        self.assertNotIn("Lista", [s.title for s in t.parse_scenarios(self.repo)])
+
+    def test_reads_platform_restriction_in_both_languages(self):
+        self.feature(
+            "## Scenari\n"
+            "### SC-007 Rotazione\n- Piattaforme: android\n- Quando: ruoto\n\n"
+            "### SC-008 Widget\n- Platforms: iOS, Android\n"
+        )
+        by_id = {s.id: s for s in t.parse_scenarios(self.repo)}
+        self.assertEqual(by_id["SC-007"].platforms, {"android"})
+        self.assertEqual(by_id["SC-008"].platforms, {"ios", "android"})
+
+    def test_restriction_after_another_heading_does_not_apply(self):
+        self.feature("### SC-001 Avvio\n- Quando: avvio\n\n## Note\n- Piattaforme: android\n")
+        self.assertIsNone(t.parse_scenarios(self.repo)[0].platforms)
+
+    def test_duplicate_id_is_an_error(self):
+        self.feature()
+        self.feature("### SC-002 Doppione\n", name="F-002-altro.md")
+        with self.assertRaises(t.TraceError) as raised:
+            t.parse_scenarios(self.repo)
+        self.assertIn("SC-002", str(raised.exception))
+
+    def test_no_features_folder_gives_no_scenarios(self):
+        self.assertEqual(t.parse_scenarios(self.repo), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
