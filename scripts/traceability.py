@@ -196,9 +196,12 @@ def load_config(repo: Path) -> dict:
     if not path.is_file():
         raise TraceError("multinative.json not found in %s" % repo)
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        config = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as error:
         raise TraceError("multinative.json is not valid JSON: %s" % error)
+    if not isinstance(config, dict):
+        raise TraceError("multinative.json does not contain a JSON object")
+    return config
 
 
 def active_platforms(config: dict) -> List[Platform]:
@@ -343,13 +346,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     args = parser.parse_args(argv)
     repo = Path(args.repo).resolve()
+    output = repo / "trace" / "report.md"
     try:
         matrix = build_matrix(repo)
         report = render(matrix, str(load_config(repo).get("spec_language", "en")))
     except TraceError as error:
+        # A report from an earlier run must not be read as the current state.
+        if output.exists():
+            output.unlink()
         print("traceability: %s" % error, file=sys.stderr)
         return 2
-    output = repo / "trace" / "report.md"
     output.parent.mkdir(exist_ok=True)
     output.write_text(report, encoding="utf-8")
     print(report)

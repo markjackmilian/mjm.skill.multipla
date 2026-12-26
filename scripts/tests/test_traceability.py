@@ -477,6 +477,23 @@ class CliTest(RepoCase):
         self.assertEqual(code, 2)
         self.assertIn("no scenarios", err)
 
+    def test_config_with_wrong_shape_exits_two(self):
+        self.feature()
+        write(self.repo / "multinative.json", "[]")
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 2)
+        self.assertIn("multinative.json", err)
+
+    def test_error_removes_a_stale_report(self):
+        self.green_repo()
+        code, _, _ = self.run_cli()
+        self.assertEqual(code, 0)
+        self.assertTrue((self.repo / "trace" / "report.md").is_file())
+        (self.repo / "multinative.json").unlink()
+        code, _, _ = self.run_cli()
+        self.assertEqual(code, 2)
+        self.assertFalse((self.repo / "trace" / "report.md").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
