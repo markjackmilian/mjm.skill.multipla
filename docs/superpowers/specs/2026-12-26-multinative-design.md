@@ -39,7 +39,7 @@ Il lavoro è diviso in tre sottoprogetti, in quest'ordine:
 1. **Prima la specifica.** Nessuna modifica al codice di produzione senza uno
    scenario che la giustifichi.
 2. **Agenti isolati.** Ogni agente di piattaforma legge `spec/`,
-   `multinative.yml` e la propria cartella. Non legge le cartelle delle altre
+   `multinative.json` e la propria cartella. Non legge le cartelle delle altre
    piattaforme.
 3. **Le ambiguità si risolvono nella specifica.** Un agente che trova un punto
    non chiaro non decide: restituisce la domanda. La risposta viene scritta
@@ -65,10 +65,11 @@ multinative/
 │   ├── ios-swift.md
 │   └── android-kotlin.md
 ├── scripts/
-│   ├── trace.py
-│   └── tests/              test di trace.py con specifica e risultati di esempio
+│   ├── traceability.py     matrice scenari × piattaforme
+│   ├── scaffold.py         crea il repo app dai template
+│   └── tests/              test dei due script
 ├── templates/
-│   ├── spec/               product.md, feature, tokens.json
+│   ├── spec/<lingua>/      product.md, feature di avvio, tokens.json
 │   ├── ios/                progetto minimo con lo scenario di avvio
 │   └── android/            progetto minimo con lo scenario di avvio
 └── docs/
@@ -82,17 +83,22 @@ Il repository è anche il proprio marketplace: si installa con
 | Unità | Cosa fa | Da cosa dipende |
 |---|---|---|
 | `init` | Wizard, controllo strumenti, scaffold del repo app | `templates/` |
-| `feature` | Scrive o modifica una funzionalità nella specifica, poi orchestra gli agenti | agenti, `trace.py` |
-| `fix` | Classifica un bug, aggiunge lo scenario di regressione, orchestra la correzione | agenti, `trace.py` |
-| `status` | Esegue `trace.py` e spiega i disallineamenti | `trace.py` |
+| `feature` | Scrive o modifica una funzionalità nella specifica, poi orchestra gli agenti | agenti, `traceability.py` |
+| `fix` | Classifica un bug, aggiunge lo scenario di regressione, orchestra la correzione | agenti, `traceability.py` |
+| `status` | Esegue `traceability.py` e spiega i disallineamenti | `traceability.py` |
 | agente di piattaforma | Implementa scenari assegnati: test, codice, esecuzione | solo la propria toolchain |
-| `trace.py` | Costruisce la matrice scenari × piattaforme | nessuna (Python 3, solo libreria standard) |
+| `traceability.py` | Costruisce la matrice scenari × piattaforme | nessuna (Python 3.9+, solo libreria standard) |
+| `scaffold.py` | Copia i template nel repo app sostituendo nome e identificativi | `templates/` (Python 3.9+, solo libreria standard) |
+
+Ogni progetto nativo generato contiene uno script `run-tests.sh` che esegue i
+test della piattaforma e lascia i risultati in una posizione fissa. Agenti e
+skill usano sempre quello script, mai comandi composti a mano.
 
 ## 5. Repository dell'app generato
 
 ```
 my-app/
-├── multinative.yml
+├── multinative.json
 ├── spec/
 │   ├── product.md
 │   ├── brand/tokens.json
@@ -110,20 +116,22 @@ my-app/
 └── trace/report.md         generato, mai scritto a mano
 ```
 
-### multinative.yml
+### multinative.json
 
-```yaml
-product: mobile
-name: Spesa
-spec_language: it
-platforms:
-  ios:
-    bundle_id: com.example.spesa
-    min_os: "18.0"
-  android:
-    application_id: com.example.spesa
-    min_sdk: 26
+```json
+{
+  "product": "mobile",
+  "name": "Spesa",
+  "spec_language": "it",
+  "platforms": {
+    "ios": { "bundle_id": "com.example.spesa", "min_os": "18.0", "simulator": "iPhone 17" },
+    "android": { "application_id": "com.example.spesa", "min_sdk": 26, "avd": "Pixel_9_API_36" }
+  }
+}
 ```
+
+Il formato è JSON e non YAML perché gli script usano solo la libreria
+standard di Python, che non legge YAML.
 
 ### spec/product.md
 
@@ -215,8 +223,8 @@ Specifiche per piattaforma:
 | Persistenza | SwiftData | Room |
 | Progetto | XcodeGen (`project.yml`), mai modifiche manuali al `.pbxproj` | Gradle con wrapper incluso nel template |
 | Test | XCUITest su simulatore | Compose UI Test strumentati su emulatore |
-| Comando | `xcodebuild test -resultBundlePath ...` | `./gradlew connectedDebugAndroidTest` |
-| Risultati | `xcrun xcresulttool get test-results tests` | XML JUnit in `app/build/outputs/androidTest-results/` |
+| Comando | `ios/run-tests.sh` (`xcodebuild test` + `xcresulttool`) | `android/run-tests.sh` (`./gradlew connectedDebugAndroidTest`) |
+| Risultati | `ios/build/test-results.json` | XML JUnit in `android/app/build/outputs/androidTest-results/` |
 
 In v1 l'isolamento tra agenti è garantito dalle istruzioni dell'agente e dal
 fatto che l'orchestratore gli passa solo i percorsi consentiti. Un blocco
@@ -231,7 +239,7 @@ tecnico delle letture fuori cartella è fuori ambito (sezione 10).
 2. Controllo strumenti: Xcode, XcodeGen, simulatore, Android SDK, emulatore,
    JDK. Se manca qualcosa, si ferma e indica come installarlo.
 3. Scaffold dai template, con un solo scenario: `SC-001 L'app si avvia`.
-4. Esegue i test su entrambe le piattaforme e `trace.py`. Lo scaffold è valido
+4. Esegue i test su entrambe le piattaforme e `traceability.py`. Lo scaffold è valido
    solo se la matrice è verde.
 5. Guida la scrittura di `product.md` e dei token, poi propone di passare a
    `feature`.
@@ -246,7 +254,7 @@ tecnico delle letture fuori cartella è fuori ambito (sezione 10).
 4. Se un agente restituisce domande sulla specifica, l'orchestratore le
    risolve con l'utente, aggiorna la specifica e rilancia **tutti** gli agenti
    interessati dallo scenario modificato.
-5. `trace.py`. La funzionalità è chiusa quando la matrice è verde.
+5. `traceability.py`. La funzionalità è chiusa quando la matrice è verde.
 
 ### fix
 
@@ -263,18 +271,18 @@ tecnico delle letture fuori cartella è fuori ambito (sezione 10).
 4. Lo scenario viene implementato come test su tutte le piattaforme a cui si
    applica. Dove il bug non c'è il test passa subito; dove c'è, l'agente
    corregge il codice.
-5. `trace.py`.
+5. `traceability.py`.
 
 ### status
 
-Esegue `trace.py` e spiega i tre tipi di disallineamento: scenario senza
+Esegue `traceability.py` e spiega i tre tipi di disallineamento: scenario senza
 test, test che fallisce, test senza scenario.
 
-## 8. trace.py
+## 8. traceability.py
 
 Ingressi: la cartella del repo app.
 
-1. Legge `multinative.yml` per le piattaforme attive.
+1. Legge `multinative.json` per le piattaforme attive.
 2. Estrae da `spec/features/*.md` i titoli `### SC-nnn ...` e l'eventuale
    riga `Piattaforme:` (accetta anche `Platforms:`).
 3. Per ogni piattaforma cerca nei sorgenti dei test i nomi che contengono
@@ -297,10 +305,10 @@ Ingressi: la cartella del repo app.
 Stati possibili di una cella: `passa`, `fallisce`, `manca` (nessun test),
 `non eseguito` (test presente, nessun risultato), `non applicabile`.
 
-`trace.py` non esegue i test: legge soltanto. L'esecuzione spetta agli agenti
+`traceability.py` non esegue i test: legge soltanto. L'esecuzione spetta agli agenti
 e alle skill.
 
-### Test di trace.py
+### Test di traceability.py
 
 Test con `unittest` su cartelle di esempio in `scripts/tests/`: matrice tutta
 verde, scenario mancante su una piattaforma, test fallito, test senza
