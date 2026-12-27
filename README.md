@@ -4,20 +4,36 @@ One functional spec, one native app per platform.
 
 Cross-platform frameworks share code to save cost, and pay for it with an abstraction layer over the native APIs. `multipla` shares the **spec** instead. A Claude Code agent per platform writes the native code, and acceptance scenarios with stable IDs keep the platforms aligned.
 
-It is a Claude Code plugin that covers the whole life of the product: it creates the repository, adds and changes features, and fixes bugs. In every phase you talk about behaviour, wording and brand. The agents write and test the platform code.
+It is a Claude Code plugin that covers the whole life of the product: it creates the repository, adds and changes features, and fixes bugs. You talk about behaviour, wording and brand. The agents write and test the platform code.
 
-Which platforms a product gets is decided when the repository is created: `/multipla:init` asks what you are building and for whom, then proposes the platforms that fit. No platform is excluded. What the plugin requires of a platform is a **contract**, and a platform reaches it in one of two ways:
+## Install
 
-- **With a pack.** The plugin ships a template, a setup guide and an agent for the platform, proven beforehand. Packs are added over time.
+```
+/plugin marketplace add markjackmilian/mjm.skill.multipla
+/plugin install multipla@markjackmilian
+```
 
-  | Family | Platform | Built with | Builds on |
-  |---|---|---|---|
-  | Mobile | iOS | Swift, SwiftUI | macOS |
-  | Mobile | Android | Kotlin, Jetpack Compose | macOS |
+The plugin needs nothing else installed. The toolchains depend on the platforms you choose: see [Requirements](#requirements).
 
-- **Without a pack.** Any other platform, such as a desktop one, or another way of building one of the platforms above. It writes its contract in `multipla.json`, a general agent generates its project during init, and the launch scenario proves it.
+## Quick start
 
-Both kinds get the same infrastructure: the spec, the scenarios, the matrix, the branches, and the `feature`, `fix` and `status` commands, which never ask what a platform is built with. The difference is in what was proven before you started: without a pack the first green can take more attempts, and the code grows more idiomatic as the platform's conventions are written down.
+Start Claude Code in an empty folder and say what you want to build:
+
+```
+/multipla:go I want an app to keep track of the plants I have to water
+```
+
+It asks which language to talk in, finds out what the product is and who uses it, proposes the platforms that fit, and creates the repository when you agree. It is done when one scenario, the launch of the app, passes on every platform.
+
+From then on, in that folder, plain words are enough:
+
+```
+the list should also show when each plant was last watered
+adding a plant with an empty name still adds it
+where do we stand with the app?
+```
+
+The first becomes rules and scenarios in the spec, which you approve before anything is built. The second is compared with the spec before any code is touched. The third shows which scenarios pass on which platform.
 
 ## How it works
 
@@ -30,10 +46,54 @@ my-app/
 │   └── features/F-001-...md
 ├── ios/                    native project, owned by the iOS agent
 ├── android/                native project, owned by the Android agent
+├── macos-cli/              native project, owned by the general agent
 └── trace/report.md         scenario by platform matrix, generated
 ```
 
-There is one folder per chosen platform, named after its key; the example has the two mobile packs.
+There is one folder per chosen platform, named after its key. This product has two phone apps and a command-line app for the Mac.
+
+A feature file describes rules, screens and scenarios:
+
+```markdown
+### SC-002 Add an item
+- Given: no items
+- When: I choose `items.add`, enter "Milk" in `item.name`, choose `item.save`
+- Then: `items.list` contains a row with the text "Milk"
+```
+
+A scenario says what the user does in words that hold on every platform, "choose" and "enter" rather than "tap" or "click". The identifiers in backticks are names every platform must expose to its UI tests: accessibility identifiers on iOS, test tags on Android, a marked line of output in a terminal. Each platform implements the scenario as a native UI test whose name carries the ID (`test_SC002_addItem` in XCUITest, `sc002_addItem` in Compose UI Test). A feature is done when the rows of all its scenarios are green on every platform:
+
+```
+| Scenario | iOS | Android | macOS terminal |
+|---|---|---|---|
+| SC-001 The app launches | pass | pass | pass |
+| SC-002 Add an item | pass | pass | pass |
+```
+
+Five rules hold everything together:
+
+1. **Spec first.** No code change without a scenario or a brand token that asks for it.
+2. **Isolated agents.** Each platform agent reads `multipla.json`, the spec and its own folder, never another platform's code.
+3. **Ambiguity is settled in the spec.** An agent that finds an unclear point returns a question instead of choosing, and the answer applies to every platform.
+4. **Done means aligned.** Every scenario has a passing test on every platform it applies to.
+5. **Agents never edit the spec** and never weaken a test to make it pass.
+
+## Platforms
+
+Which platforms a product gets is decided when the repository is created: init asks what you are building and for whom, then proposes the platforms that fit. No platform is given in advance and none is excluded. What the plugin requires of a platform is a **contract**, and a platform reaches it in one of two ways:
+
+- **With a pack.** The plugin ships a template, a setup guide and an agent for the platform, proven beforehand. Packs are added over time.
+- **Without a pack.** Any other platform, such as a desktop one, or another way of building a platform that has a pack. It writes its contract in `multipla.json`, a general agent generates its project during init, and the launch scenario proves it.
+
+What has been built so far, in real runs from creation to a fix:
+
+| Platform | Built with | Pack | Builds on |
+|---|---|---|---|
+| iOS | Swift, SwiftUI | yes | macOS |
+| Android | Kotlin, Jetpack Compose | yes | macOS |
+| macOS, command line | Swift, Swift Package Manager | no | macOS |
+
+Both kinds get the same infrastructure: the spec, the scenarios, the matrix, the branches, and the `feature`, `fix` and `status` commands, which never ask what a platform is built with. The difference is in what was proven before you started: without a pack the first green can take more attempts, and the code grows more idiomatic as the platform's conventions are written down.
 
 ### The contract
 
@@ -62,55 +122,6 @@ For a pack the plugin knows where all of this is. A platform without a pack says
 ```
 
 Init decides these values and shows them to you; you are not asked to choose paths.
-
-A feature file describes rules, screens and scenarios:
-
-```markdown
-### SC-002 Add an item
-- Given: no items
-- When: I choose `items.add`, enter "Milk" in `item.name`, choose `item.save`
-- Then: `items.list` contains a row with the text "Milk"
-```
-
-A scenario says what the user does in words that hold on every platform, "choose" and "enter" rather than "tap" or "click". The identifiers in backticks are names every platform must expose to its UI tests: accessibility identifiers on iOS, test tags on Android. Each platform implements the scenario as a native UI test whose name carries the ID (`test_SC002_addItem` in XCUITest, `sc002_addItem` in Compose UI Test). A feature is done when the rows of all its scenarios are green on every platform:
-
-```
-| Scenario | iOS | Android |
-|---|---|---|
-| SC-001 The app launches | pass | pass |
-| SC-002 Add an item | pass | pass |
-```
-
-### Your own way of working
-
-The plugin fixes what keeps the platforms aligned: the spec, the contract and the five rules below. It does not fix how the code gets written. Every platform agent has a work cycle of its own, the test first and then the smallest code that passes it, and that is enough to use the plugin with nothing else installed.
-
-If you already work with skills you like, the agents can work with them too. Init asks which ones, and writes them in `multipla.json`:
-
-```json
-"agent_skills": [
-  { "name": "superpowers:test-driven-development", "when": "writing a test and the code that makes it pass" }
-]
-```
-
-A skill listed there reaches the agent of every platform. One listed inside a platform's entry, under the same key, reaches that agent only, which is where a skill about one toolkit belongs. Any skill installed in your Claude Code can be named: from a plugin, your personal ones, the project's. The example is only an example; the plugin depends on none.
-
-Each agent invokes its skills at the moment you said, and follows them inside its own folder. A skill does not change what an agent may read and write, what the spec says, when a scenario is done, or who commits: where a skill asks for one of those, the agent leaves it out and says so in its report. If a skill is not installed on the machine, the agent works with its own cycle and reports that too. You can change the list at any time by editing `multipla.json`.
-
-Five rules hold everything together:
-
-1. **Spec first.** No code change without a scenario or a brand token that asks for it.
-2. **Isolated agents.** Each platform agent reads `multipla.json`, the spec and its own folder, never another platform's code.
-3. **Ambiguity is settled in the spec.** An agent that finds an unclear point returns a question instead of choosing, and the answer applies to every platform.
-4. **Done means aligned.** Every scenario has a passing test on every platform it applies to.
-5. **Agents never edit the spec** and never weaken a test to make it pass.
-
-## Install
-
-```
-/plugin marketplace add markjackmilian/mjm.skill.multipla
-/plugin install multipla@markjackmilian
-```
 
 ## Commands
 
@@ -168,6 +179,22 @@ Every platform gets the regression test, including those where nobody saw the bu
 ### Branches and commits
 
 `feature` and `fix` put each change on its own branch, `feature/F-<nnn>-<slug>` or `fix/SC-<nnn>-<slug>`, when they start from `main` or `master`; on any other branch they stay where you are. The spec, the code of every platform and the report land together on that branch, as separate commits. The skills never merge or push it.
+
+## Your own way of working
+
+The plugin fixes what keeps the platforms aligned: the spec, the contract and the five rules. It does not fix how the code gets written. Every platform agent has a work cycle of its own, the test first and then the smallest code that passes it, and that is enough to use the plugin with nothing else installed.
+
+If you already work with skills you like, the agents can work with them too. Init asks which ones, and writes them in `multipla.json`:
+
+```json
+"agent_skills": [
+  { "name": "superpowers:test-driven-development", "when": "writing a test and the code that makes it pass" }
+]
+```
+
+A skill listed there reaches the agent of every platform. One listed inside a platform's entry, under the same key, reaches that agent only, which is where a skill about one toolkit belongs. Any skill installed in your Claude Code can be named: from a plugin, your personal ones, the project's. The example is only an example; the plugin depends on none.
+
+Each agent invokes its skills at the moment you said, and follows them inside its own folder. A skill does not change what an agent may read and write, what the spec says, when a scenario is done, or who commits: where a skill asks for one of those, the agent leaves it out and says so in its report. If a skill is not installed on the machine, the agent works with its own cycle and reports that too. You can change the list at any time by editing `multipla.json`.
 
 ## Requirements
 

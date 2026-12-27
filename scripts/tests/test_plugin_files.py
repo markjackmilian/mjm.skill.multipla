@@ -306,6 +306,16 @@ class SkillsTest(unittest.TestCase):
         commands = readme[readme.index("## Commands"):]
         self.assertLess(commands.index("`/multipla:go`"), commands.index("`/multipla:init`"))
 
+    def test_the_readme_says_how_to_install_and_start_before_how_it_works(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        install, start, works = (readme.index(title) for title in ["## Install", "## Quick start", "## How it works"])
+        self.assertLess(install, start)
+        self.assertLess(start, works)
+        # A reader meets the install commands on the first screen.
+        self.assertLess(len(readme[:install].splitlines()), 12)
+        self.assertIn("/plugin install multipla@markjackmilian", readme[install:start])
+        self.assertIn("/multipla:go", readme[start:works])
+
     def test_the_brief_names_the_platform(self):
         for name in ["init", "feature", "fix"]:
             self.assertIn("\nPlatform: <platform key>\n", self.skill(name), name)
