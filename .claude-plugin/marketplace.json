@@ -4,7 +4,7 @@
   "owner": { "name": "markjackmilian" },
   "plugins": [
     {
-      "name": "multinative",
+      "name": "multipla",
       "source": "./",
       "description": "One functional spec, one native app per platform, aligned by traced acceptance scenarios."
     }

@@ -1,9 +1,9 @@
 ---
 name: fix
-description: Use when a bug is reported in a multinative app, on one platform or on all. Classifies the bug against the functional spec, starts from a regression scenario, has the platform agents implement it everywhere it applies, and fixes the code only where the behaviour is wrong.
+description: Use when a bug is reported in a multipla app, on one platform or on all. Classifies the bug against the functional spec, starts from a regression scenario, has the platform agents implement it everywhere it applies, and fixes the code only where the behaviour is wrong.
 ---
 
-# multinative: fix
+# multipla: fix
 
 A bug is a difference between what the app does and what it should do. The spec says what it should do, so every fix starts there.
 
@@ -25,14 +25,14 @@ Read what the check printed and act on each kind of problem. Dispatches use the 
 | Still `not run` after that run | The build failed or the test was skipped. Read the script's own output first, then `ios/build/xcodebuild.log` or `android/build/gradle-test.log` (`android/build/emulator.log` when the emulator did not start). If the app or test code does not build, or a test is skipped, dispatch that platform's agent with the IDs under `Changed`. If the toolchain failed (no simulator, no emulator, XcodeGen or Gradle setup), show the user the failure and stop until it is resolved. |
 | `missing` | Dispatch that platform's agent with the ID under `Implement`. |
 | `fail` | Dispatch that platform's agent with the ID under `Changed`. |
-| A test without a scenario | Dispatch that platform's agent with the scenario ID under `Removed`, or the test's name when it carries no ID. If the user wants the behaviour that test describes, it needs a scenario first, through `/multinative:feature`. |
+| A test without a scenario | Dispatch that platform's agent with the scenario ID under `Removed`, or the test's name when it carries no ID. If the user wants the behaviour that test describes, it needs a scenario first, through `/multipla:feature`. |
 | Exit code 2 and no matrix | The repository itself is broken. Show the message and stop. |
 
 ## Steps
 
 ### 1. Understand the report
 
-Check that `multinative.json` exists; if not, suggest `/multinative:init`.
+Check that `multipla.json` exists; if not, suggest `/multipla:init`.
 
 Ask what the user did, what they expected, what happened, and on which platform they saw it. One question at a time.
 
@@ -44,7 +44,7 @@ Read the feature files and find what the spec says about this behaviour.
 |---|---|---|
 | The spec describes the behaviour and the app contradicts it | Platform bug | Regression scenario, then a fix on the affected platform |
 | The spec says nothing about this case | Spec gap | New scenario that decides the behaviour, implemented on every platform |
-| The app does what the spec says, and that is what the user dislikes | Spec error | Stop here and continue with `/multinative:feature` |
+| The app does what the spec says, and that is what the user dislikes | Spec error | Stop here and continue with `/multipla:feature` |
 
 Tell the user the class and why. For a spec gap, ask the user what the behaviour should be before writing anything.
 
@@ -79,7 +79,7 @@ git commit -m "spec: SC-<nnn> <title>"
 
 ### 4. Dispatch the platform agents
 
-Start one agent per active platform the scenario applies to, all in the same message: `multinative:ios-swift` for `ios`, `multinative:android-kotlin` for `android`.
+Start one agent per active platform the scenario applies to, all in the same message: `multipla:ios-swift` for `ios`, `multipla:android-kotlin` for `android`.
 
 ```
 Repository: <absolute path>

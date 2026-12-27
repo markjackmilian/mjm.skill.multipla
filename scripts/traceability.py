@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Traceability matrix for a multinative app repository.
+"""Traceability matrix for a multipla app repository.
 
 Reads the spec, the native test sources and the latest test results, then
 writes trace/report.md. It never runs tests.
@@ -210,28 +210,28 @@ def find_tests(repo: Path, platform: Platform) -> Dict[str, Optional[str]]:
 
 
 def load_config(repo: Path) -> dict:
-    path = repo / "multinative.json"
+    path = repo / "multipla.json"
     if not path.is_file():
-        raise TraceError("multinative.json not found in %s" % repo)
+        raise TraceError("multipla.json not found in %s" % repo)
     try:
         config = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as error:
-        raise TraceError("multinative.json is not valid JSON: %s" % error)
+        raise TraceError("multipla.json is not valid JSON: %s" % error)
     if not isinstance(config, dict):
-        raise TraceError("multinative.json does not contain a JSON object")
+        raise TraceError("multipla.json does not contain a JSON object")
     return config
 
 
 def active_platforms(config: dict) -> List[Platform]:
     platforms = config.get("platforms", {})
     if not isinstance(platforms, dict):
-        raise TraceError("platforms in multinative.json must be a JSON object")
+        raise TraceError("platforms in multipla.json must be a JSON object")
     keys = list(platforms)
     if not keys:
-        raise TraceError("multinative.json lists no platforms")
+        raise TraceError("multipla.json lists no platforms")
     unknown = [key for key in keys if key not in PLATFORMS]
     if unknown:
-        raise TraceError("unknown platform in multinative.json: %s" % ", ".join(unknown))
+        raise TraceError("unknown platform in multipla.json: %s" % ", ".join(unknown))
     return [PLATFORMS[key] for key in keys]
 
 
@@ -368,7 +368,7 @@ def discard_report(output: Path) -> None:
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Write trace/report.md for a multinative app repository."
+        description="Write trace/report.md for a multipla app repository."
     )
     parser.add_argument(
         "repo", nargs="?", default=".", help="app repository (default: current directory)"

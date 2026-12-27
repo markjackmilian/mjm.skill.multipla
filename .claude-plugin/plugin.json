@@ -1,5 +1,5 @@
 {
-  "name": "multinative",
+  "name": "multipla",
   "description": "Build and maintain the same app natively on several platforms from one functional spec, kept aligned by traced acceptance scenarios.",
   "version": "0.1.0",
   "author": { "name": "markjackmilian" },

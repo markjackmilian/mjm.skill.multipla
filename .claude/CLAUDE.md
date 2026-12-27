@@ -23,7 +23,9 @@ Today the plugin supports mobile: iOS (Swift, SwiftUI) and Android (Kotlin, Jetp
 
 ## Names
 
-The repository is `mjm.skill.multipla`. The plugin inside it is still called `multinative`: the commands are `/multinative:<skill>`, the agents are `multinative:<agent>`, and an app repository is configured by `multinative.json`. Renaming the plugin is an open decision. Until it is made, do not rename piece by piece.
+The repository is `mjm.skill.multipla` and the plugin is `multipla`: the commands are `/multipla:<skill>`, the agents are `multipla:<agent>`, and an app repository is configured by `multipla.json`. The marketplace is `markjackmilian`, so the plugin installs as `multipla@markjackmilian`.
+
+The plugin was first called `multinative`. The design and the plan in `docs/superpowers/` still use that name, and so does any app repository created before the rename, which needs its `multinative.json` renamed to `multipla.json`.
 
 "App repository" means a repository the plugin generates and maintains. "This repository" is the plugin.
 
@@ -32,7 +34,7 @@ The repository is `mjm.skill.multipla`. The plugin inside it is still called `mu
 Every skill, agent and template exists to uphold these. A change that weakens one needs the maintainer's explicit yes.
 
 1. **Spec first.** No production code changes without a scenario or a brand token that asks for it.
-2. **Isolated agents.** A platform agent reads `multinative.json`, `spec/` and its own folder. It never reads another platform's code.
+2. **Isolated agents.** A platform agent reads `multipla.json`, `spec/` and its own folder. It never reads another platform's code.
 3. **Ambiguity is settled in the spec.** An agent that finds an unclear point returns the question. The answer is written in the spec, so it holds for every platform.
 4. **Done means aligned.** Every scenario has a passing test on every platform it applies to.
 5. **Agents never edit the spec** and never weaken a test to make it pass.
@@ -55,7 +57,7 @@ docs/superpowers/ the original design and plan, in Italian; a record of why v0.1
 python3 -m unittest discover -s scripts/tests     # all tests, a few seconds
 python3 -m unittest scripts.tests.test_traceability -v     # one module
 claude plugin validate . --strict                 # the plugin manifest and the frontmatter
-claude --plugin-dir "$PWD"                        # try the plugin; run it from an empty folder, then /multinative:init
+claude --plugin-dir "$PWD"                        # try the plugin; run it from an empty folder, then /multipla:init
 ```
 
 `scripts/traceability.py <app repo>` exits with 0 when the matrix is aligned, 1 when it is not, 2 when the app repository itself is broken. The skills rely on these codes.

@@ -1,6 +1,6 @@
 # iOS conventions
 
-This folder is the iOS app of a multinative repository. The functional spec in
+This folder is the iOS app of a multipla repository. The functional spec in
 `../spec/` is the source of truth. This file records how this project is built.
 
 - UI: SwiftUI. Persistence: SwiftData. Minimum OS: __IOS_MIN_OS__.

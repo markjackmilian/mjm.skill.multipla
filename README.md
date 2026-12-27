@@ -1,8 +1,8 @@
-# multinative
+# multipla
 
 One functional spec, one native app per platform.
 
-Cross-platform frameworks share code to save cost, and pay for it with an abstraction layer over the native APIs. `multinative` shares the **spec** instead. A Claude Code agent per platform writes the native code, and acceptance scenarios with stable IDs keep the platforms aligned.
+Cross-platform frameworks share code to save cost, and pay for it with an abstraction layer over the native APIs. `multipla` shares the **spec** instead. A Claude Code agent per platform writes the native code, and acceptance scenarios with stable IDs keep the platforms aligned.
 
 Version 0.1 supports mobile: iOS (Swift, SwiftUI) and Android (Kotlin, Jetpack Compose).
 
@@ -10,7 +10,7 @@ Version 0.1 supports mobile: iOS (Swift, SwiftUI) and Android (Kotlin, Jetpack C
 
 ```
 my-app/
-├── multinative.json        active platforms and identifiers
+├── multipla.json           active platforms and identifiers
 ├── spec/                   the only thing the platforms share
 │   ├── product.md
 │   ├── brand/tokens.json
@@ -49,17 +49,17 @@ Four rules hold everything together:
 
 ```
 /plugin marketplace add markjackmilian/mjm.skill.multipla
-/plugin install multinative@markjackmilian
+/plugin install multipla@markjackmilian
 ```
 
 ## Commands
 
 | Command | Use it to |
 |---|---|
-| `/multinative:init` | Create a new app repository: wizard, toolchain check, scaffold, first green matrix |
-| `/multinative:feature` | Add or change behaviour, or the brand, starting from the spec |
-| `/multinative:fix` | Classify a bug against the spec, add a regression scenario, fix it |
-| `/multinative:status` | Show the matrix and explain every gap |
+| `/multipla:init` | Create a new app repository: wizard, toolchain check, scaffold, first green matrix |
+| `/multipla:feature` | Add or change behaviour, or the brand, starting from the spec |
+| `/multipla:fix` | Classify a bug against the spec, add a regression scenario, fix it |
+| `/multipla:status` | Show the matrix and explain every gap |
 
 ## Requirements
 
@@ -84,10 +84,10 @@ You need the toolchain only for the platforms you choose.
 ```bash
 python3 -m unittest discover -s scripts/tests -v
 claude plugin validate .
-claude --plugin-dir /path/to/multinative
+claude --plugin-dir /path/to/mjm.skill.multipla
 ```
 
-Run the last command from an empty folder: `/multinative:init` scaffolds into the current directory.
+Run the last command from an empty folder: `/multipla:init` scaffolds into the current directory.
 
 ## License
 

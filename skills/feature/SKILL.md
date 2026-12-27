@@ -1,9 +1,9 @@
 ---
 name: feature
-description: Use when adding a feature to a multinative repository, or changing the behaviour of an existing one or the brand colors. Writes the change in the functional spec first, gets it approved, then has each platform agent implement the scenarios natively and checks that every platform is aligned.
+description: Use when adding a feature to a multipla repository, or changing the behaviour of an existing one or the brand colors. Writes the change in the functional spec first, gets it approved, then has each platform agent implement the scenarios natively and checks that every platform is aligned.
 ---
 
-# multinative: feature
+# multipla: feature
 
 Add or change behaviour, or the brand, by editing the functional spec. The platform agents turn the scenarios into native tests and code, and the brand tokens into the native theme.
 
@@ -25,14 +25,14 @@ Read what the check printed and act on each kind of problem. Dispatches use the 
 | Still `not run` after that run | The build failed or the test was skipped. Read the script's own output first, then `ios/build/xcodebuild.log` or `android/build/gradle-test.log` (`android/build/emulator.log` when the emulator did not start). If the app or test code does not build, or a test is skipped, dispatch that platform's agent with the IDs under `Changed`. If the toolchain failed (no simulator, no emulator, XcodeGen or Gradle setup), show the user the failure and stop until it is resolved. |
 | `missing` | Dispatch that platform's agent with the ID under `Implement`. |
 | `fail` | Dispatch that platform's agent with the ID under `Changed`. |
-| A test without a scenario | Dispatch that platform's agent with the scenario ID under `Removed`, or the test's name when it carries no ID. If the user wants the behaviour that test describes, it needs a scenario first, through `/multinative:feature`. |
+| A test without a scenario | Dispatch that platform's agent with the scenario ID under `Removed`, or the test's name when it carries no ID. If the user wants the behaviour that test describes, it needs a scenario first, through `/multipla:feature`. |
 | Exit code 2 and no matrix | The repository itself is broken. Show the message and stop. |
 
 ## Steps
 
 ### 1. Starting point
 
-Check that `multinative.json` exists; if not, suggest `/multinative:init`. Then run:
+Check that `multipla.json` exists; if not, suggest `/multipla:init`. Then run:
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
@@ -95,7 +95,7 @@ When only the brand changed, use the message `spec: brand <summary>`.
 
 ### 5. Dispatch the platform agents
 
-Start one agent per active platform, all in the same message so they run in parallel: `multinative:ios-swift` for `ios`, `multinative:android-kotlin` for `android`. Give each this brief and nothing else:
+Start one agent per active platform, all in the same message so they run in parallel: `multipla:ios-swift` for `ios`, `multipla:android-kotlin` for `android`. Give each this brief and nothing else:
 
 ```
 Repository: <absolute path>

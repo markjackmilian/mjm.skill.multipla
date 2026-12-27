@@ -88,7 +88,7 @@ class RepoCase(unittest.TestCase):
     def config(self, **changes):
         config = json.loads(json.dumps(CONFIG))
         config.update(changes)
-        write(self.repo / "multinative.json", json.dumps(config))
+        write(self.repo / "multipla.json", json.dumps(config))
 
     def feature(self, text=FEATURE, name="F-001-lista.md"):
         write(self.repo / "spec" / "features" / name, text)
@@ -493,7 +493,7 @@ class CliTest(CliCase):
         self.feature()
         code, _, err = self.run_cli()
         self.assertEqual(code, 2)
-        self.assertIn("multinative.json", err)
+        self.assertIn("multipla.json", err)
 
     def test_no_scenarios_exits_two(self):
         self.config()
@@ -503,17 +503,17 @@ class CliTest(CliCase):
 
     def test_config_with_wrong_shape_exits_two(self):
         self.feature()
-        write(self.repo / "multinative.json", "[]")
+        write(self.repo / "multipla.json", "[]")
         code, _, err = self.run_cli()
         self.assertEqual(code, 2)
-        self.assertIn("multinative.json", err)
+        self.assertIn("multipla.json", err)
 
     def test_error_removes_a_stale_report(self):
         self.green_repo()
         code, _, _ = self.run_cli()
         self.assertEqual(code, 0)
         self.assertTrue((self.repo / "trace" / "report.md").is_file())
-        (self.repo / "multinative.json").unlink()
+        (self.repo / "multipla.json").unlink()
         code, _, _ = self.run_cli()
         self.assertEqual(code, 2)
         self.assertFalse((self.repo / "trace" / "report.md").exists())
@@ -539,15 +539,15 @@ class MalformedInputTest(CliCase):
 
     def test_platforms_null(self):
         self.config(platforms=None)
-        self.assert_rejected("platforms in multinative.json must be a JSON object")
+        self.assert_rejected("platforms in multipla.json must be a JSON object")
 
     def test_platforms_number(self):
         self.config(platforms=5)
-        self.assert_rejected("platforms in multinative.json must be a JSON object")
+        self.assert_rejected("platforms in multipla.json must be a JSON object")
 
     def test_platforms_list(self):
         self.config(platforms=[{"a": 1}])
-        self.assert_rejected("platforms in multinative.json must be a JSON object")
+        self.assert_rejected("platforms in multipla.json must be a JSON object")
 
     def test_test_nodes_null(self):
         self.write_ios_results({"testNodes": None})

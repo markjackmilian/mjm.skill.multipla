@@ -66,7 +66,7 @@ class ScaffoldCase(unittest.TestCase):
     def config(self, **changes):
         config = json.loads(json.dumps(CONFIG))
         config.update(changes)
-        write(self.repo / "multinative.json", json.dumps(config))
+        write(self.repo / "multipla.json", json.dumps(config))
 
     def run_scaffold(self):
         return s.scaffold(self.repo, self.templates)
@@ -136,7 +136,7 @@ class ScaffoldTest(ScaffoldCase):
     def test_missing_config_is_an_error(self):
         with self.assertRaises(s.ScaffoldError) as raised:
             self.run_scaffold()
-        self.assertIn("multinative.json", str(raised.exception))
+        self.assertIn("multipla.json", str(raised.exception))
 
     def test_platform_without_template_is_an_error(self):
         self.config(platforms={"windows": {}})
@@ -160,10 +160,10 @@ class ScaffoldTest(ScaffoldCase):
         for config in ([], {"name": "La Spesa", "platforms": []},
                        {"name": "La Spesa", "platforms": "ios"}):
             with self.subTest(config=config):
-                write(self.repo / "multinative.json", json.dumps(config))
+                write(self.repo / "multipla.json", json.dumps(config))
                 with self.assertRaises(s.ScaffoldError) as raised:
                     self.run_scaffold()
-                self.assertIn("multinative.json", str(raised.exception))
+                self.assertIn("multipla.json", str(raised.exception))
                 self.assertNotIn("lists no platforms", str(raised.exception))
 
     def test_keeps_crlf_line_endings(self):
@@ -248,7 +248,7 @@ class CliTest(CliCase):
     def test_error_exits_two(self):
         code, _, err = self.run_cli()
         self.assertEqual(code, 2)
-        self.assertIn("multinative.json", err)
+        self.assertIn("multipla.json", err)
 
     def test_io_error_exits_two(self):
         self.config()

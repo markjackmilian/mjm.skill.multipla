@@ -1,6 +1,6 @@
 # Android conventions
 
-This folder is the Android app of a multinative repository. The functional
+This folder is the Android app of a multipla repository. The functional
 spec in `../spec/` is the source of truth. This file records how this project
 is built.
 

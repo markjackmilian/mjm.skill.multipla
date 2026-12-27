@@ -1,9 +1,9 @@
 ---
 name: init
-description: Use when starting a new multinative app repository. Asks the product type and the platforms, checks the native toolchains, scaffolds the functional spec and one native project per platform, and proves the build and test chain with a single launch scenario.
+description: Use when starting a new multipla app repository. Asks the product type and the platforms, checks the native toolchains, scaffolds the functional spec and one native project per platform, and proves the build and test chain with a single launch scenario.
 ---
 
-# multinative: init
+# multipla: init
 
 Create an app repository where the functional spec is the only thing the platforms share. Each platform gets its own native project; acceptance scenarios with stable IDs keep them aligned.
 
@@ -17,14 +17,14 @@ Create an app repository where the functional spec is the only thing the platfor
 
 ### 1. Target folder
 
-Work in the current directory. If it already contains `multinative.json`, an earlier init may have been interrupted:
+Work in the current directory. If it already contains `multipla.json`, an earlier init may have been interrupted:
 
 - If none of `spec/`, `ios/` and `android/` exist, show the configuration, confirm it with the user, run the checks of step 3 and resume at step 5.
-- If `spec/` and the folder of every platform in `multinative.json` exist but were never committed (`git log --oneline -- multinative.json` prints no commit), run the checks of step 3 and resume at step 6.
+- If `spec/` and the folder of every platform in `multipla.json` exist but were never committed (`git log --oneline -- multipla.json` prints no commit), run the checks of step 3 and resume at step 6.
 - If only some of those folders exist and nothing was committed, the scaffold itself was interrupted. Name the folders it left, delete them only with the user's consent, run the checks of step 3 and resume at step 5.
-- Otherwise the repository is already set up: stop and suggest `/multinative:status`.
+- Otherwise the repository is already set up: stop and suggest `/multipla:status`.
 
-If it contains `spec/`, `ios/` or `android/` without `multinative.json`, say the folder is not empty and ask for another one.
+If it contains `spec/`, `ios/` or `android/` without `multipla.json`, say the folder is not empty and ask for another one.
 
 ### 2. Wizard
 
@@ -47,13 +47,13 @@ Run the checks for the chosen platforms and show the result as a list.
 
 If something is missing, stop and say how to install it (`brew install xcodegen`, Xcode from the App Store, `brew install --cask temurin@21` for the JDK, the SDK platform, the platform-tools and an AVD from Android Studio). Continue only when every check passes.
 
-If the JDK found is not a supported one but another is installed, `JAVA_HOME` must be set in the environment Claude Code starts from: an `export` in one shell call does not reach the later test runs. Tell the user to add, for example, `export JAVA_HOME=$(/usr/libexec/java_home -v 21)` to the shell profile, restart Claude Code and run `/multinative:init` again.
+If the JDK found is not a supported one but another is installed, `JAVA_HOME` must be set in the environment Claude Code starts from: an `export` in one shell call does not reach the later test runs. Tell the user to add, for example, `export JAVA_HOME=$(/usr/libexec/java_home -v 21)` to the shell profile, restart Claude Code and run `/multipla:init` again.
 
 The Android build uses Android Build-Tools 35.0.0. If `$ANDROID_HOME/build-tools/35.0.0` is missing, Gradle downloads it into the SDK during the first build: tell the user before running the tests and go on only with their consent.
 
 ### 4. Configuration
 
-Write `multinative.json` and show it to the user before continuing:
+Write `multipla.json` and show it to the user before continuing:
 
 ```json
 {
@@ -77,7 +77,7 @@ Run `git init` if the folder is not a git repository yet, then:
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.py" .
 ```
 
-If it exits with 2, show the message, correct `multinative.json` with the user and run it again. It checks the whole configuration before it writes anything. Only a disk error can leave some folders behind: name them and delete them only with the user's consent before running it again.
+If it exits with 2, show the message, correct `multipla.json` with the user and run it again. It checks the whole configuration before it writes anything. Only a disk error can leave some folders behind: name them and delete them only with the user's consent before running it again.
 
 ### 6. Prove the chain
 
@@ -98,8 +98,8 @@ The check must exit with 0 and show `SC-001` passing on every platform. If it do
 Add only what init created, since the folder may hold unrelated files. Leave out the folder of a platform that was not chosen:
 
 ```bash
-git add multinative.json spec trace ios android
-git commit -m "chore: scaffold multinative app"
+git add multipla.json spec trace ios android
+git commit -m "chore: scaffold multipla app"
 ```
 
 ### 8. Product and brand
@@ -111,8 +111,8 @@ git add spec
 git commit -m "spec: product and brand"
 ```
 
-The platform agents apply the brand tokens when they implement the first feature. Later brand changes go through `/multinative:feature`.
+The platform agents apply the brand tokens when they implement the first feature. Later brand changes go through `/multipla:feature`.
 
 ### 9. Next step
 
-Show the matrix from `trace/report.md` and offer `/multinative:feature` for the first real feature.
+Show the matrix from `trace/report.md` and offer `/multipla:feature` for the first real feature.

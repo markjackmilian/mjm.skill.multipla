@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Create the spec and the native project skeletons of a multinative app repository.
+"""Create the spec and the native project skeletons of a multipla app repository.
 
-Reads multinative.json in the target repository and copies the plugin
+Reads multipla.json in the target repository and copies the plugin
 templates into it, replacing the placeholders in file contents and paths.
 """
 from __future__ import annotations
@@ -149,10 +149,10 @@ def placeholders(config: dict) -> Dict[str, str]:
     values = {"__APP_NAME__": name, "__APP_TARGET__": target}
     for key, settings in config.get("platforms", {}).items():
         if not isinstance(settings, dict):
-            raise ScaffoldError("platforms.%s in multinative.json must be a JSON object" % key)
+            raise ScaffoldError("platforms.%s in multipla.json must be a JSON object" % key)
         for field, placeholder in PLATFORM_FIELDS.get(key, {}).items():
             if field not in settings:
-                raise ScaffoldError("platforms.%s.%s is missing in multinative.json" % (key, field))
+                raise ScaffoldError("platforms.%s.%s is missing in multipla.json" % (key, field))
             values[placeholder] = str(settings[field])
         if key == "ios":
             check_min_os(settings["min_os"])
@@ -191,23 +191,23 @@ def render_tree(source: Path, destination: Path, values: Dict[str, str]) -> None
 
 
 def scaffold(repo: Path, templates: Path = TEMPLATES) -> List[str]:
-    config_path = repo / "multinative.json"
+    config_path = repo / "multipla.json"
     if not config_path.is_file():
-        raise ScaffoldError("multinative.json not found in %s" % repo)
+        raise ScaffoldError("multipla.json not found in %s" % repo)
     try:
         config = json.loads(config_path.read_text(encoding="utf-8"))
     except ValueError as error:
-        raise ScaffoldError("multinative.json is not valid JSON: %s" % error)
+        raise ScaffoldError("multipla.json is not valid JSON: %s" % error)
     if not isinstance(config, dict):
-        raise ScaffoldError("multinative.json does not contain a JSON object")
+        raise ScaffoldError("multipla.json does not contain a JSON object")
     if not isinstance(config.get("platforms", {}), dict):
-        raise ScaffoldError("platforms in multinative.json must be a JSON object")
+        raise ScaffoldError("platforms in multipla.json must be a JSON object")
     platforms = list(config.get("platforms", {}))
     if not platforms:
-        raise ScaffoldError("multinative.json lists no platforms")
+        raise ScaffoldError("multipla.json lists no platforms")
     unknown = [key for key in platforms if key not in PLATFORM_FIELDS]
     if unknown:
-        raise ScaffoldError("unknown platform in multinative.json: %s" % ", ".join(unknown))
+        raise ScaffoldError("unknown platform in multipla.json: %s" % ", ".join(unknown))
 
     spec_source = templates / "spec" / template_language(config)
     if not spec_source.is_dir():
@@ -229,9 +229,9 @@ def scaffold(repo: Path, templates: Path = TEMPLATES) -> List[str]:
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Scaffold a multinative app repository from multinative.json."
+        description="Scaffold a multipla app repository from multipla.json."
     )
-    parser.add_argument("repo", help="target repository containing multinative.json")
+    parser.add_argument("repo", help="target repository containing multipla.json")
     parser.add_argument(
         "--templates", default=str(TEMPLATES), help="templates folder (default: the plugin's)"
     )
