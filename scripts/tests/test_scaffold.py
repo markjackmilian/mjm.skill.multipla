@@ -94,6 +94,27 @@ class ScaffoldTest(ScaffoldCase):
         self.assertEqual(self.run_scaffold(), ["spec", "ios", "android"])
         self.assertEqual(self.read("spec/product.md"), "# La Spesa (it)\n")
 
+    def test_writes_the_guide_of_the_repository(self):
+        self.config()
+        s.scaffold(self.repo)
+        guide = (self.repo / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertIn("invoke the skill `multipla:go` before anything else", guide)
+
+    def test_a_guide_that_was_there_is_kept_and_completed(self):
+        self.config()
+        (self.repo / "CLAUDE.md").write_text("# Mine\n\nMy own rules.\n", encoding="utf-8")
+        s.scaffold(self.repo)
+        guide = (self.repo / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertTrue(guide.startswith("# Mine\n\nMy own rules.\n\n"), guide[:40])
+        self.assertEqual(guide.count("multipla:go"), 1)
+
+    def test_a_guide_is_not_completed_twice(self):
+        self.config()
+        own = "# Mine\n\nRequests go through multipla:go here.\n"
+        (self.repo / "CLAUDE.md").write_text(own, encoding="utf-8")
+        s.scaffold(self.repo)
+        self.assertEqual((self.repo / "CLAUDE.md").read_text(encoding="utf-8"), own)
+
     def test_substitutes_names_in_content_and_paths(self):
         self.config()
         self.run_scaffold()

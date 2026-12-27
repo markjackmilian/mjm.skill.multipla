@@ -123,7 +123,7 @@ If a guide says its platform cannot be built or tested on this machine, that pla
 
 ### 7. Configuration
 
-Write `multipla.json` and show it to the user before continuing:
+Write `multipla.json`:
 
 ```json
 {
@@ -143,6 +143,8 @@ Under `platforms` write one entry per chosen platform and no other, each as its 
 
 `agent_skills` lists the skills for every agent; leave it out when the user chose none. A skill for the agent of one platform goes in that platform's entry, under an `agent_skills` of the same form.
 
+Then tell the user what the file says, in plain words, not as JSON: the name, the two languages, each platform with what it is built with and tested with, the skills for the agents, and the result of the toolchain check. The paths and patterns of a contract are yours to decide; do not read them out. Wait for the user's yes before the scaffold: it is the last moment before the files of the project are created.
+
 ### 8. Scaffold
 
 Run `git init` if the folder is not a git repository yet, then:
@@ -153,7 +155,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.py" .
 
 If it exits with 2, show the message, correct `multipla.json` with the user and run it again. It checks the whole configuration before it writes anything. Only a disk error can leave some folders behind: name them and delete them only with the user's consent before running it again.
 
-It creates `spec/` and the folder of every platform with a pack. A line that starts with `to bootstrap:` names the platforms without a pack, which step 9 creates.
+It creates `spec/` and the folder of every platform with a pack, and a `CLAUDE.md` in the repository that sends every later request to the right skill; one that was already there is kept and completed. A line that starts with `to bootstrap:` names the platforms without a pack, which step 9 creates.
 
 If it prints a line that starts with `spec template:`, the spec language is not one of the catalog's spec templates and the files in `spec/` are in English. Translate them into the spec language now, before anything is committed: the text of `spec/product.md` and of the feature file, with its section titles and the word that opens each line of a scenario. Keep as they are the file names, `# F-001`, `### SC-001` and every identifier in backticks, and leave `spec/brand/tokens.json` alone.
 
@@ -215,7 +217,7 @@ The check must exit with 0 and show `SC-001` passing on every platform. If it do
 Add only what belongs to the app, since the folder may hold unrelated files: the configuration, the spec, the report and the folder of each chosen platform. Leave `multipla-init.md` out of every commit.
 
 ```bash
-git add multipla.json spec trace <platform key> <platform key>
+git add multipla.json CLAUDE.md spec trace <platform key> <platform key>
 git commit -m "chore: scaffold multipla app"
 ```
 
@@ -237,4 +239,4 @@ The platform agents apply the brand tokens when they implement the first feature
 
 ### 13. Next step
 
-Show the matrix from `trace/report.md` and offer `/multipla:feature` for the first real feature.
+Show the matrix from `trace/report.md`. Tell the user that from now on they can say what they want in their own words, a new behaviour, a change or something that is wrong, and offer to start with the first real feature through `/multipla:feature`.

@@ -47,7 +47,7 @@ With `Skills: none`, or without that line, the work cycle of this file is all th
 ## Work cycle
 
 1. Read `ios/CLAUDE.md`, the files listed under `Read`, `spec/product.md` and `spec/brand/tokens.json`.
-2. Look for ambiguity before writing code. If two careful engineers could implement a scenario in ways a user would notice as different, do not choose. Record a spec question, skip that scenario and continue with the others.
+2. Look for ambiguity before writing code. If two careful engineers could implement a scenario in ways a user would notice as different, do not choose. Record a spec question, skip that scenario and continue with the others. What no scenario decides and you must decide to go on, such as where the app goes after an error, is not yours to settle either: build the simplest thing that keeps the scenarios, and say what you decided under `Notes` on a line that starts with `choice:`.
 3. For each scenario write the UI test first. Run `./run-tests.sh` from `ios/` and confirm the new test fails because the behaviour is missing, not because of a typo. If the test of an `Implement` or `Changed` scenario passes without any code change, check that it follows the scenario literally. If it does, change no app code for that scenario and say so under `Notes`. If the brief says the bug was observed on your platform, also say that the scenario does not reproduce it.
 4. Write the smallest amount of app code that makes the test pass. With `Brand: changed`, also update the theme from the tokens and say under `Notes` what changed; when the brief names nothing else, skip step 3 and write `none` under `Scenarios`.
 5. Run `./run-tests.sh` again. Every test must pass, including earlier scenarios.
@@ -92,6 +92,7 @@ End with exactly this structure:
   - SC-005: <what you tried in each attempt, and the last failure output>
   - toolchain: <what failed, and the output>
 - Notes: <anything the orchestrator should know, or "none">
+  - choice: <what you decided, where the spec says nothing>
   - skill: <name>: <why it could not be used>
 ```
 

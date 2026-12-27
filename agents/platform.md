@@ -73,7 +73,7 @@ With `Skills: none`, or without that line, the work cycle of this file is all th
 Do this only when the brief says `Bootstrap: yes`. If your folder already holds part of a project, complete it instead of starting over.
 
 1. Read your entry in `multipla.json`, the files listed under `Read`, `spec/product.md` and `spec/brand/tokens.json`.
-2. Create the smallest project that keeps the contract, with what `built_with` and `tested_with` name and the platform's own way of building native apps: an app that opens on one screen showing the app's name, with the element the launch scenario names; `run-tests.sh`; the `.gitignore`.
+2. Create the smallest project that keeps the contract, with what `built_with` and `tested_with` name and the platform's own way of building native apps: an app that opens on one screen showing the app's name, with the element the launch scenario names; `run-tests.sh`; the `.gitignore`. Leave the brand for the first feature: the tokens are still the template's, and the user reviews them only after this step.
 3. Write the test of the launch scenario and run `./run-tests.sh` until it passes and its outcome is where the contract says, in the format the contract says.
 4. Write `CLAUDE.md` in your folder. Say, in short lines: what the project is built with and the minimum OS; how the project is structured and what must not be edited by hand; that tests run only through `./run-tests.sh`, on which device, and where the outcomes and logs go; how a test is named; how an identifier written in backticks in the spec becomes something a test can find; how a test starts from an app with no data; how a test waits; how the app stores data; how the brand tokens become the theme. End it with the line `Add project-specific decisions below this line.`
 5. Send the report. Under `Notes`, list every tool the project needs on the machine and its version.
@@ -81,7 +81,7 @@ Do this only when the brief says `Bootstrap: yes`. If your folder already holds 
 ## Work cycle
 
 1. Read `CLAUDE.md` in your folder, the files listed under `Read`, `spec/product.md` and `spec/brand/tokens.json`.
-2. Look for ambiguity before writing code. If two careful engineers could implement a scenario in ways a user would notice as different, do not choose. Record a spec question, skip that scenario and continue with the others.
+2. Look for ambiguity before writing code. If two careful engineers could implement a scenario in ways a user would notice as different, do not choose. Record a spec question, skip that scenario and continue with the others. What no scenario decides and you must decide to go on, such as where the app goes after an error, is not yours to settle either: build the simplest thing that keeps the scenarios, and say what you decided under `Notes` on a line that starts with `choice:`.
 3. For each scenario write the UI test first. Run `./run-tests.sh` from your folder and confirm the new test fails because the behaviour is missing, not because of a typo. If the test of an `Implement` or `Changed` scenario passes without any code change, check that it follows the scenario literally. If it does, change no app code for that scenario and say so under `Notes`. If the brief says the bug was observed on your platform, also say that the scenario does not reproduce it.
 4. Write the smallest amount of app code that makes the test pass. With `Brand: changed`, also update the theme from the tokens and say under `Notes` what changed; when the brief names nothing else, skip step 3 and write `none` under `Scenarios`.
 5. Run `./run-tests.sh` again. Every test must pass, including earlier scenarios.
@@ -128,6 +128,7 @@ End with exactly this structure, with your platform's key in the heading:
   - toolchain: <what failed, and the output>
 - Notes: <anything the orchestrator should know, or "none">
   - contract: <field>: <the value that works, and why the written one cannot be kept>
+  - choice: <what you decided, where the spec says nothing>
   - skill: <name>: <why it could not be used>
 ```
 

@@ -198,6 +198,28 @@ def without_a_pack(config: dict) -> List[str]:
     return [platform.key for platform in catalog.active_platforms(config) if not platform.pack]
 
 
+GUIDE = "CLAUDE.md"
+ENTRY_SKILL = "multipla:go"
+
+
+def write_guide(repo: Path, templates: Path) -> None:
+    """Give the repository the CLAUDE.md that sends every request to the entry skill.
+
+    One that is already there is kept, and gets the section only if it lacks it.
+    """
+    source = templates / "repo" / GUIDE
+    if not source.is_file():
+        return
+    section = source.read_text(encoding="utf-8")
+    target = repo / GUIDE
+    if not target.exists():
+        target.write_text(section, encoding="utf-8")
+        return
+    current = target.read_text(encoding="utf-8")
+    if ENTRY_SKILL not in current:
+        target.write_text(current.rstrip("\n") + "\n\n" + section, encoding="utf-8")
+
+
 def scaffold(repo: Path, templates: Path = TEMPLATES) -> List[str]:
     config = catalog.load_config(repo)
     packs = [platform.key for platform in catalog.active_platforms(config) if platform.pack]
@@ -215,6 +237,7 @@ def scaffold(repo: Path, templates: Path = TEMPLATES) -> List[str]:
     values = placeholders(config, packs)
     for name, source in plan:
         render_tree(source, repo / name, values)
+    write_guide(repo, templates)
     return [name for name, _ in plan]
 
 

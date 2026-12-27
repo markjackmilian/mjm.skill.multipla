@@ -89,6 +89,15 @@ class AgentsTest(unittest.TestCase):
         self.assertIn("do not do it, and say under `Notes` what you left out", section)
         self.assertIn("on a line that starts with `skill:`", section)
 
+    def test_an_agent_reports_what_it_decided_where_the_spec_is_silent(self):
+        for name in self.REPORT_HEADINGS:
+            text = self.agent(name)
+            self.assertIn("on a line that starts with `choice:`", text, name)
+            self.assertIn("  - choice: <", text, name)
+
+    def test_the_bootstrap_leaves_the_brand_for_the_first_feature(self):
+        self.assertIn("Leave the brand for the first feature", self.agent("platform"))
+
     def test_every_agent_is_told_its_platform_in_the_brief(self):
         for name in self.REPORT_HEADINGS:
             self.assertIn("- `Platform`:", self.agent(name), name)
@@ -120,15 +129,17 @@ class AgentsTest(unittest.TestCase):
 
 class SkillsTest(unittest.TestCase):
     SKILLS = ["init", "status", "feature", "fix"]
+    ENTRY = "go"
+    ALL = SKILLS + [ENTRY]
 
     def test_frontmatter(self):
-        for name in self.SKILLS:
+        for name in self.ALL:
             fields = frontmatter(ROOT / "skills" / name / "SKILL.md")
             self.assertEqual(fields["name"], name)
             self.assertTrue(fields["description"].startswith("Use when"), name)
 
     def test_scripts_are_called_through_the_plugin_root(self):
-        for name in self.SKILLS:
+        for name in self.ALL:
             text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
             for script in re.findall(r"\S*(?:traceability|scaffold|platforms)\.py", text):
                 self.assertEqual(
@@ -159,7 +170,7 @@ class SkillsTest(unittest.TestCase):
         words = [platform.key for platform in p.CATALOG] + [platform.agent for platform in p.CATALOG]
         named = re.compile(r"(?<![\w-])(?:%s)(?![\w-])" % "|".join(map(re.escape, words)))
         tools = re.compile(r"xcodebuild|xcodegen|simctl|gradle|swift|kotlin", re.I)
-        for name in self.SKILLS:
+        for name in self.ALL:
             text = self.skill(name)
             self.assertEqual(named.findall(text), [], name)
             self.assertEqual(tools.findall(text), [], name)
@@ -252,6 +263,41 @@ class SkillsTest(unittest.TestCase):
         text = (ROOT / "agents" / "platform.md").read_text(encoding="utf-8")
         self.assertIn("complete it instead of starting over", text)
 
+    def test_the_entry_skill_knows_every_other_skill(self):
+        text = self.skill(self.ENTRY)
+        for name in self.SKILLS:
+            self.assertIn("`multipla:%s`" % name, text, name)
+
+    def test_the_entry_skill_decides_and_hands_over(self):
+        text = self.skill(self.ENTRY)
+        self.assertIn("The user never has to know which command exists", text)
+        self.assertIn("Never do the work of another skill yourself", text)
+        self.assertIn("Invoke it with the Skill tool", text)
+        self.assertIn("Do not ask the user which command they want", text)
+        self.assertIn("One request at a time", text)
+
+    def test_the_entry_skill_leaves_bug_or_change_to_fix_when_in_doubt(self):
+        text = self.skill(self.ENTRY)
+        self.assertIn("When in doubt between the two, continue with `multipla:fix`", text)
+        self.assertIn("Stop here and continue with `/multipla:feature`", self.skill("fix"))
+
+    def test_the_entry_skill_does_nothing_in_a_repository_that_is_not_one(self):
+        text = self.skill(self.ENTRY)
+        self.assertIn("this is not a multipla repository", text)
+        self.assertIn("create nothing", text)
+
+    def test_an_app_repository_sends_every_request_to_the_entry_skill(self):
+        guide = (ROOT / "templates" / "repo" / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertIn("invoke the skill `multipla:go` before anything else", guide)
+        self.assertIn("This comes before any other skill", guide)
+        self.assertIn("A platform agent", guide)
+        self.assertIn("git add multipla.json CLAUDE.md spec trace", self.skill("init"))
+
+    def test_the_readme_starts_from_the_entry_skill(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        commands = readme[readme.index("## Commands"):]
+        self.assertLess(commands.index("`/multipla:go`"), commands.index("`/multipla:init`"))
+
     def test_the_brief_names_the_platform(self):
         for name in ["init", "feature", "fix"]:
             self.assertIn("\nPlatform: <platform key>\n", self.skill(name), name)
@@ -262,8 +308,20 @@ class SkillsTest(unittest.TestCase):
             self.assertIn("\nSkills: <", text, name)
             self.assertIn("a `skill:` line under `Notes`", text, name)
 
+    def test_a_choice_of_an_agent_is_settled_in_the_spec(self):
+        for name in ["feature", "fix"]:
+            text = self.skill(name)
+            self.assertIn("a `choice:` line under `Notes`", text, name)
+            self.assertIn("also when the user keeps what the agent chose", text, name)
+
     def test_the_platform_list_gives_the_skills(self):
         self.assertIn("the skills each agent works with", self.platforms_and_languages_section("feature"))
+
+    def test_init_gets_a_yes_before_it_creates_files(self):
+        text = self.skill("init")
+        step = text[text.index("### 7. Configuration"):text.index("### 8. Scaffold")]
+        self.assertIn("in plain words, not as JSON", step)
+        self.assertIn("Wait for the user's yes before the scaffold", step)
 
     def test_init_asks_which_skills_the_agents_work_with(self):
         text = self.skill("init")
@@ -274,7 +332,7 @@ class SkillsTest(unittest.TestCase):
 
     def test_no_skill_names_somebody_else_s_skill_as_required(self):
         """The plugin prescribes no method: other people's skills appear only as examples."""
-        for name in self.SKILLS:
+        for name in self.ALL:
             self.assertNotIn("superpowers", self.skill(name), name)
         for name in AgentsTest.REPORT_HEADINGS:
             text = (ROOT / "agents" / (name + ".md")).read_text(encoding="utf-8")

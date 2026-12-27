@@ -87,7 +87,7 @@ class PacksTest(unittest.TestCase):
         agents = {platform.agent for platform in p.CATALOG} | {p.GENERIC_AGENT}
         self.assertEqual({path.stem for path in (ROOT / "agents").glob("*.md")}, agents)
         templates = {path.name for path in (ROOT / "templates").iterdir() if path.is_dir()}
-        self.assertEqual(templates - {"spec"}, keys)
+        self.assertEqual(templates - {"spec", "repo"}, keys)
         guides = {path.stem for path in (ROOT / "skills" / "init" / "platforms").glob("*.md")}
         self.assertEqual(guides, keys)
 
