@@ -57,10 +57,21 @@ class AgentsTest(unittest.TestCase):
         self.assertIn("Never open the folder of another platform", text)
         self.assertIn("Never edit `spec/`, `trace/` or `multipla.json`.", text)
 
-    def test_the_general_agent_installs_nothing_and_stops_only_what_it_started(self):
-        text = self.agent("platform")
-        self.assertIn("Install nothing on the machine.", text)
-        self.assertIn("Stop only what you started.", text)
+    def test_every_agent_installs_nothing_and_stops_only_what_it_started(self):
+        for name in self.REPORT_HEADINGS:
+            text = self.agent(name)
+            self.assertIn("Install nothing on the machine.", text, name)
+            self.assertIn("Stop only what you started.", text, name)
+            self.assertIn("Never edit `spec/`, `trace/` or `multipla.json`.", text, name)
+
+    def test_the_android_agent_leaves_the_shared_daemons_alone(self):
+        text = self.agent("android-kotlin")
+        self.assertIn("`./gradlew --stop`", text)
+        self.assertIn("`adb kill-server`", text)
+
+    def test_every_agent_writes_down_what_the_next_run_must_know(self):
+        for name in self.REPORT_HEADINGS:
+            self.assertIn("When you settled something the next run must know", self.agent(name), name)
 
     def test_the_general_agent_builds_to_the_contract(self):
         text = self.agent("platform")
@@ -169,6 +180,37 @@ class SkillsTest(unittest.TestCase):
             sections.append(match.group(1).strip() if match else "")
         self.assertTrue(sections[0], "feature has no such section")
         self.assertEqual(sections[0], sections[1])
+
+    def test_the_not_green_section_says_what_to_do_with_what_is_outdated(self):
+        text = self.skill("feature")
+        self.assertIn("| `outdated`, and the list under the matrix names a file |", text)
+        self.assertIn("| `outdated`, and the list under the matrix names the scenario |", text)
+        for name in ["feature", "fix", "status"]:
+            self.assertIn("`superato`", self.skill(name), name)
+        self.assertIn("| outdated |", self.skill("status"))
+
+    def shared(self, start, end):
+        """A passage feature and fix must have word for word."""
+        found = []
+        for name in ["feature", "fix"]:
+            text = self.skill(name)
+            self.assertIn(start, text, name)
+            found.append(text[text.index(start):text.index(end, text.index(start))])
+        self.assertEqual(found[0], found[1])
+        return found[0]
+
+    def test_feature_and_fix_look_for_uncommitted_work_first(self):
+        passage = self.shared("**Uncommitted work.**", "\n\nList the platforms")
+        self.assertIn("git status --short -- . ':!trace'", passage)
+        self.assertIn("Go on only when", passage)
+
+    def test_feature_and_fix_record_what_the_agents_checked(self):
+        passage = self.shared("**Record what passed.**", "\n\nCollect all questions")
+        self.assertIn(
+            '"${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" . --confirm <platform key>', passage
+        )
+        self.assertIn("before the spec changes again", passage)
+        self.assertIn("Never record a scenario its agent did not report as `pass`", passage)
 
     def skill(self, name):
         return (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")

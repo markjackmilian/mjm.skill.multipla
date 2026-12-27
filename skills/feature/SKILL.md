@@ -31,12 +31,14 @@ Talk to the user in the language `conversation_language` names; when it is not s
 
 ## When the check is not green
 
-Read what the check printed and act on each kind of problem. Dispatches use the brief of the dispatch step, and every agent's report is handled as in the **Handle the reports** step before you run the check again. The labels follow `spec_language`; in Italian they are `manca`, `fallisce`, `non eseguito` and `Test senza scenario`.
+Read what the check printed and act on each kind of problem. Dispatches use the brief of the dispatch step, and every agent's report is handled as in the **Handle the reports** step before you run the check again. The labels follow `spec_language`; in Italian they are `manca`, `fallisce`, `non eseguito`, `superato` and `Test senza scenario`.
 
 | What the check shows | What to do |
 |---|---|
 | `not run` | Test results are not committed, so a fresh checkout shows this. Run that platform's test command in the background and wait for it to finish; a foreground command is cut off after 10 minutes. |
 | Still `not run` after that run | The build failed or the test was skipped. Read the command's own output first, then that platform's logs. If the app or test code does not build, or a test is skipped, dispatch that platform's agent with the IDs under `Changed`. If the toolchain failed (a device that does not start, a build tool that is not set up), show the user the failure and stop until it is resolved. |
+| `outdated`, and the list under the matrix names a file | The last run is older than the code, so it says nothing about it. Run that platform's test command, as for `not run`. If the same file is named again after the run, the run itself writes it: tell the user, and add it to that platform's `.gitignore` with their consent. |
+| `outdated`, and the list under the matrix names the scenario | The spec changed after the test was written, for example in a change that was interrupted. Dispatch that platform's agent with the ID under `Changed`. |
 | `missing` | Dispatch that platform's agent with the ID under `Implement`. |
 | `fail` | Dispatch that platform's agent with the ID under `Changed`. |
 | A test without a scenario | Dispatch that platform's agent with the scenario ID under `Removed`, or the test's name when it carries no ID. If the user wants the behaviour that test describes, it needs a scenario first, through `/multipla:feature`. |
@@ -60,6 +62,14 @@ Every later commit of the change goes on the same branch. The realignment commit
 ## Steps
 
 ### 1. Starting point
+
+**Uncommitted work.** Before you change anything, look for work that is not committed yet:
+
+```bash
+git status --short -- . ':!trace'
+```
+
+When it prints something, the commits of this change would take that work with them. Show it to the user and ask what it is. Work of their own is theirs to commit or to set aside first. What an interrupted change left is finished and committed first, as a change of its own, starting from what the check shows. Go on only when the command prints nothing, or when the user says that the work belongs to this change.
 
 List the platforms as **Platforms and languages** says. Then run:
 
@@ -110,7 +120,7 @@ Then check that the spec can be read:
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 ```
 
-Exit code 1 is expected here, because the new scenarios have no tests yet; 0 is fine too when only existing text or the brand changed. Exit code 2 means the spec text must be corrected, for example a malformed heading or a duplicate ID: correct it and run the check again before asking for approval.
+Exit code 1 is expected here, because the new scenarios have no tests yet, and so is `outdated` on a scenario whose text changed; 0 is fine when only the brand changed, or the rules and the screens. Exit code 2 means the spec text must be corrected, for example a malformed heading or a duplicate ID: correct it and run the check again before asking for approval.
 
 ### 4. Approval
 
@@ -144,7 +154,17 @@ When the change restricts an existing scenario to some platforms with a `Platfor
 
 ### 6. Handle the reports
 
-Wait until every dispatched agent has reported. Collect all questions, settle them in the spec, then dispatch again. Never have two agents working on the same platform.
+Wait until every dispatched agent has reported. Never have two agents working on the same platform.
+
+**Record what passed.** Do this for every platform that reported, before the spec changes again. It says that the tests of these scenarios were checked against the text the spec has now:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" . --confirm <platform key> <scenario ID> <scenario ID>
+```
+
+Give it the scenarios of the brief that the report lists as `pass`, and leave out a platform that has none. Never record a scenario its agent did not report as `pass`. The command also prints the matrix; an exit code of 1 is normal while reports are still open.
+
+Collect all questions, settle them in the spec, then dispatch again.
 
 - **Spec questions.** Put each question to the user, write the answer into the spec, commit it as `spec: clarify SC-<nnn>`, and dispatch again every platform that scenario applies to, with the ID under `Changed`. Do this even for platforms that did not ask: they may have guessed differently.
 - **Stopped.** Show the user the scenario, what the agent tried and the failure. Decide together: clarify the spec and dispatch again with the ID under `Changed`; or take the scenario out of the spec for now, commit that as `spec: postpone SC-<nnn>`, and dispatch every platform it applied to with the ID under `Removed`; or stop here, leaving the work uncommitted and the matrix red. If the scenario existed before this change, do not take it out: restore its previous text instead, commit that as `spec: restore SC-<nnn>`, and dispatch with the ID under `Changed`.

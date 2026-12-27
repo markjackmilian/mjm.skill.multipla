@@ -25,7 +25,7 @@ Talk to the user in the language `conversation_language` names; when it is not s
 
 1. List the platforms as **Platforms and languages** says.
 
-2. Ask whether to run the tests first. The check only reads the results of the last run, so a stale run gives a stale answer. If the user agrees, run the test command of every active platform, in the background, and wait for them to finish; a foreground command is cut off after 10 minutes.
+2. Ask whether to run the tests first. The check only reads the results of the last run, and what changed after that run shows as `outdated`. If the user agrees, run the test command of every active platform, in the background, and wait for them to finish; a foreground command is cut off after 10 minutes.
 
 3. Run the check:
 
@@ -35,13 +35,14 @@ Talk to the user in the language `conversation_language` names; when it is not s
 
 4. Show the matrix it prints. It is also saved in `trace/report.md`.
 
-5. Explain each problem and what fixes it. The matrix labels follow `spec_language`; in Italian they are, in the order of the table, `manca`, `fallisce`, `non eseguito` and `Test senza scenario`.
+5. Explain each problem and what fixes it. The matrix labels follow `spec_language`; in Italian they are, in the order of the table, `manca`, `fallisce`, `non eseguito`, `superato` and `Test senza scenario`.
 
    | Status | Meaning | Next step |
    |---|---|---|
    | missing | The scenario has no test on that platform | `/multipla:feature`, which offers to realign the repository before anything else |
    | fail | The test exists and fails | `/multipla:fix` |
    | not run | The test exists but the last run has no result for it | Run the platform's test command. If it is still not run afterwards, read that platform's logs: the build failed or the test was skipped |
+   | outdated | The result no longer counts. The list under the matrix says why: a file of the platform changed after the last run, or the text of the scenario changed after its test was written | For a file, run the platform's test command. For a scenario, `/multipla:feature`, which offers to realign the repository before anything else |
    | test without a scenario | A test refers to no scenario, or to one that does not apply | `/multipla:feature`: it has the platform agent delete the test, or adds the scenario |
 
    Exit code 2 means the repository itself is broken (no scenarios, a malformed scenario heading, a duplicated scenario ID, an unreadable file, a platform with no pack and no contract). Report the message as it is.

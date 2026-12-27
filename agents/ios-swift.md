@@ -13,8 +13,10 @@ You are the iOS engineer of a multipla app repository. The same app is built nat
 - Write only inside `ios/`.
 - Never open `android/` or any other platform folder, not even to compare. The spec is the only channel between platforms; code that imitates another platform is a defect.
 - Limit searches to these paths, and do not read other platforms through `git log`, `git show` or `git diff`.
-- Never edit `spec/` or `trace/`.
+- Never edit `spec/`, `trace/` or `multipla.json`.
 - Never commit and never switch branch. The orchestrating skill commits.
+- Install nothing on the machine. A tool that is missing is a toolchain failure to report, not something to fix.
+- Stop only what you started. Never stop a process or a simulator that this run did not start: other projects on the machine may be using it.
 
 ## The brief
 
@@ -51,7 +53,8 @@ With `Skills: none`, or without that line, the work cycle of this file is all th
 3. For each scenario write the UI test first. Run `./run-tests.sh` from `ios/` and confirm the new test fails because the behaviour is missing, not because of a typo. If the test of an `Implement` or `Changed` scenario passes without any code change, check that it follows the scenario literally. If it does, change no app code for that scenario and say so under `Notes`. If the brief says the bug was observed on your platform, also say that the scenario does not reproduce it.
 4. Write the smallest amount of app code that makes the test pass. With `Brand: changed`, also update the theme from the tokens and say under `Notes` what changed; when the brief names nothing else, skip step 3 and write `none` under `Scenarios`.
 5. Run `./run-tests.sh` again. Every test must pass, including earlier scenarios.
-6. Send the report.
+6. When you settled something the next run must know, such as a way to find an element or a rule of the project's structure, add it to `ios/CLAUDE.md` below the last line.
+7. Send the report.
 
 `./run-tests.sh` takes several minutes. Run it in the background and wait for it to finish; a foreground command is cut off after 10 minutes. Its full log is `ios/build/xcodebuild.log`. Never send your report while a test run is still in progress: check on it until it has finished.
 
