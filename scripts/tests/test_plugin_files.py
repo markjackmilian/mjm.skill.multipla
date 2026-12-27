@@ -95,6 +95,14 @@ class AgentsTest(unittest.TestCase):
             self.assertIn("on a line that starts with `choice:`", text, name)
             self.assertIn("  - choice: <", text, name)
 
+    def test_a_labelled_note_is_written_only_when_there_is_one(self):
+        for name in self.REPORT_HEADINGS:
+            self.assertIn(
+                "only when there is one to report: the orchestrator acts on each of them",
+                self.agent(name),
+                name,
+            )
+
     def test_the_bootstrap_leaves_the_brand_for_the_first_feature(self):
         self.assertIn("Leave the brand for the first feature", self.agent("platform"))
 
@@ -313,6 +321,8 @@ class SkillsTest(unittest.TestCase):
             text = self.skill(name)
             self.assertIn("a `choice:` line under `Notes`", text, name)
             self.assertIn("also when the user keeps what the agent chose", text, name)
+            self.assertIn("Leave out what only one platform can have", text, name)
+            self.assertIn("may differ between platforms, leave the spec as it is", text, name)
 
     def test_the_platform_list_gives_the_skills(self):
         self.assertIn("the skills each agent works with", self.platforms_and_languages_section("feature"))

@@ -95,4 +95,4 @@ End with exactly this structure:
   - skill: <name>: <why it could not be used>
 ```
 
-Write `none` under `Spec questions` and `Stopped` when there is nothing to list. Report failures as they are; never describe a failing scenario as done.
+Write `none` under `Spec questions` and `Stopped` when there is nothing to list. Write a `choice:` or `skill:` line only when there is one to report: the orchestrator acts on each of them. That a skill was used needs no such line. Report failures as they are; never describe a failing scenario as done.

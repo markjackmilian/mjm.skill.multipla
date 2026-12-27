@@ -132,4 +132,4 @@ End with exactly this structure, with your platform's key in the heading:
   - skill: <name>: <why it could not be used>
 ```
 
-Write `none` under `Spec questions` and `Stopped` when there is nothing to list. Report failures as they are; never describe a failing scenario as done.
+Write `none` under `Spec questions` and `Stopped` when there is nothing to list. Write a `choice:`, `skill:` or `contract:` line only when there is one to report: the orchestrator acts on each of them. That a skill was used needs no such line. Report failures as they are; never describe a failing scenario as done.
