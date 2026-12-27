@@ -16,6 +16,7 @@ The goal is a skill people can use on a real product, not a sketch of an idea. I
 | Evolution | `feature` | Turns a request into rules, screens and scenarios in the spec, gets approval, dispatches the platform agents, closes on a green matrix |
 | Maintenance | `fix` | Classifies a bug against the spec, writes the regression scenario, fixes every affected platform |
 | Any time | `status` | Rebuilds the matrix and explains each gap |
+| The way in | `go` | Looks at the folder and at the request, picks one of the four and continues with it |
 
 The person using the plugin talks about behaviour, wording and brand. They should never have to write or read platform code to get a change done. Judge every change to this repository against that.
 
@@ -54,13 +55,13 @@ Every skill, agent and template exists to uphold these. A change that weakens on
 
 ```
 .claude-plugin/   plugin.json and marketplace.json: the repository is its own marketplace
-skills/           init, feature, fix, status: the orchestration, one SKILL.md each
+skills/           go: the way in; init, feature, fix, status: the orchestration, one SKILL.md each
 skills/init/platforms/   one setup guide per pack: what init asks, checks and writes for it
 skills/init/without-a-pack.md   the same for a platform without a pack, with the rules of the contract
 agents/           ios-swift.md, android-kotlin.md: one per pack; platform.md: the general agent
 scripts/          platforms.py (the packs and the contract), traceability.py (scenario by platform matrix), scaffold.py (creates an app repository)
 scripts/tests/    unit tests for the scripts, the templates and the text of skills and agents
-templates/        spec/<language>/, and one folder per pack: what scaffold.py copies
+templates/        spec/<language>/, one folder per pack, and repo/CLAUDE.md, which sends the requests made in an app repository to `go`: what scaffold.py copies
 docs/superpowers/ the original design and plan, in Italian; a record of why v0.1 looks like this, not kept in sync
 ```
 
@@ -81,6 +82,7 @@ claude --plugin-dir "$PWD"                        # try the plugin; run it from 
 
 - **Skills and agents are prose that Claude executes.** Their wording is the behaviour. `scripts/tests/test_plugin_files.py` pins the sentences that matter; when you add a rule to a skill or an agent, add the assertion first.
 - `feature` and `fix` share their "not green" section word for word, and `feature`, `fix` and `status` share their "Platforms and languages" section. Tests check both. Change the copies together.
+- **`go` only chooses.** It does none of the work of the skill it picks, and repeats none of its checks. A rule about how a feature or a fix is done goes in that skill, never in `go`.
 - **No skill names a platform**, its agent or its tools. What is true of one platform only goes in its pack: the catalog entry, the setup guide, the template or the agent.
 - **The three agents share their `Skills` section word for word**, and all three have `Skill` among their tools: without it an agent cannot invoke a skill. A test checks both.
 - **The three agents share their work cycle.** A pack changes how a platform is built, never how a scenario is handled; a test pins the sentences that must stay in all three. Change them together.
@@ -103,11 +105,22 @@ A first end-to-end run (a shopping-list app, 22 scenarios, both platforms, throu
 - **Isolation is an instruction, not a block.** One agent stopped every Gradle daemon on the machine.
 - **One small app, one run.** Nothing is known yet about larger products, repeatability, or a person who is not also the author.
 
-Since that run the fixed mobile wizard became the two languages, the discovery, the platform proposal, the contract and the platforms without a pack. None of that has been through a real run yet:
+Since that run the fixed mobile wizard became the two languages, the discovery, the platform proposal, the contract, the platforms without a pack, the owner's skills for the agents and the `go` skill.
 
-- The new `init` conversation was never held with a person, and nobody has checked how well the proposal follows from the discovery.
-- **No platform without a pack was ever built.** The general agent, the bootstrap step and the contract are prose and unit tests. The first real one, most likely a desktop platform, will show what the contract misses and what the general agent gets wrong without written conventions.
-- **Agents working with the owner's skills are untried.** One real session showed that a plugin agent can invoke a skill from another plugin. Whether an agent then keeps its own cycle and its boundaries while following that skill, and reports what it left out, is only prose so far.
-- The orchestrator decides the contract of such a platform from what it knows. A wrong pattern in `test_name` shows up as tests without a scenario or as scenarios that stay `missing`, not as an error.
+A second run tried them on the smallest case: a command-line app for macOS in Swift, one platform, without a pack, with one skill from another plugin for the agent. The maintainer's assistant played the person, one message at a time. Creation, one feature of nine scenarios and one fix closed green, 11 scenarios, with no hand-written code. What it showed:
+
+- **The proposal followed from the discovery**, and the general agent built a project that kept its contract at the first attempt. The orchestrator's contract needed no correction.
+- **`go` is not reached by plain words in an empty folder** when another plugin claims every new idea: that plugin's skill started instead. Inside an app repository the `CLAUDE.md` the scaffold writes was enough, and the session went straight to `feature` and `fix`.
+- **init created the files without waiting for a yes.** It now sums up the configuration in plain words and waits.
+- **The agent chose again where the spec was silent**, and called it a platform adaptation. It now reports such a thing on a `choice:` line, and `feature` and `fix` settle it in the spec. Whether agents use the line is untried.
+- **The brand went stale**: the bootstrap built the theme from the template's tokens, before the user reviewed them. The bootstrap now leaves the brand for the first feature.
+- **The agent followed the owner's skill and kept its boundaries**, and said where it departed from the skill: it wrote the nine failing tests in one go.
+
+Still unknown after that run:
+
+- **A platform with a real window.** A terminal is the easiest interface to test. A desktop or web interface without a pack will ask more of the contract and of the general agent.
+- **Several platforms at once without a pack, or a pack beside one.** With one platform nothing can diverge, so the weaknesses of the first run were not tested again.
+- **A person who is not the author**, and a product larger than a dozen scenarios.
+- The orchestrator decides the contract of a platform without a pack from what it knows. A wrong pattern in `test_name` shows up as tests without a scenario or as scenarios that stay `missing`, not as an error.
 
 The README lists the other limits.

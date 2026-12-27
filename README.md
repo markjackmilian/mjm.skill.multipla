@@ -114,6 +114,21 @@ Five rules hold everything together:
 
 ## Commands
 
+You do not have to pick one. Say what you want in your own words, or type `/multipla:go` followed by it, and the plugin looks at the folder and at your request and continues with the command that fits:
+
+```
+/multipla:go I want an app to keep track of the plants I have to water
+/multipla:go the list should also show when each plant was last watered
+/multipla:go the reminder comes a day late
+/multipla:go
+```
+
+In an app repository plain words are enough: its `CLAUDE.md`, written at creation, sends every request about the product there, before any other plugin you have installed. In an empty folder nothing says yet what the folder is for, so type the command the first time.
+
+In an empty folder the first one starts the creation. In an app repository the second one becomes a feature and the third a bug; when it cannot tell a bug from a change, it starts from the bug, which is compared with the spec before anything else. With nothing after it, it shows where things stand. If the creation was interrupted, it resumes it.
+
+The commands it chooses among can also be typed directly:
+
 | Phase | Command | Use it to |
 |---|---|---|
 | Creation | `/multipla:init` | Create a new app repository: languages, discovery, platform proposal, toolchain check, scaffold, first green matrix |
@@ -167,16 +182,18 @@ You need the toolchain only for the platforms you choose.
 
 Version 0.1 was run end to end once, on a small shopping-list app: 22 scenarios on both mobile platforms, through creation, a feature change and one fix. That run closed green without hand-written code, and it showed some of the limits below.
 
-Version 0.2 replaced the fixed mobile wizard with the two languages, the discovery, the platform proposal, the contract and the platforms without a pack. Its unit tests pass, but they only read text and run the scripts: the new init has not been run end to end yet.
+Version 0.2 replaced the fixed mobile wizard with the two languages, the discovery, the platform proposal, the contract and the platforms without a pack. It was run end to end once on the smallest case: a command-line app for macOS, one platform without a pack, with one skill of the owner's for the agent, through creation, a feature of nine scenarios and one fix. That run closed green without hand-written code too.
 
-- Only iOS and Android have a pack. No platform without a pack has been built yet: the contract, the general agent and the bootstrap step are untried, on desktop as anywhere else.
-- That a platform agent can invoke a skill from another plugin was checked once, in a real session. Nobody has yet built a feature with agents working that way, so how a skill and the agents' own cycle fit together is untried.
+- Only iOS and Android have a pack. The one platform built without a pack so far is a command-line app, the easiest interface to test: a desktop or web interface without a pack is untried.
+- No product has yet mixed a pack with a platform without one, or had two platforms without a pack.
+- An agent working with a skill of yours was tried once, with one skill. It followed the skill and said where it departed from it.
+- Plain words reach the plugin reliably only inside an app repository. In an empty folder another plugin may answer first: type `/multipla:go`.
 - A platform must be built and tested on the machine Claude Code runs on. The two packs need macOS.
 - A platform without a pack depends on what the model knows about it, and on that platform having a way to run interface tests unattended.
 - Agent isolation relies on the agents' instructions, not on a technical block. The general agent is told which folder is its own in the brief.
 - The matrix proves that a test exists and passes on each platform. It does not prove that two tests check the same thing; the shared identifiers, data and expected results in the scenario are what keeps them equivalent.
 - What the spec does not state can differ between platforms while the matrix stays green, for example a placeholder text. If it matters, write it in a scenario.
-- Agents are told to return a question when the spec is unclear. In the first run they chose instead and wrote the choice in their report notes.
+- Agents are told to return a question when the spec is unclear. In both runs an agent chose instead and wrote the choice in its report notes. The skills now take such a note back to you and into the spec, which is untried.
 - The matrix reads the results of the last test run. Run the tests before trusting it.
 - Test runs take minutes. The skills and agents run them in the background and wait.
 - The platforms are chosen at init. Adding one to an existing repository is not possible yet, so a product cannot start on one family and reach another later.
