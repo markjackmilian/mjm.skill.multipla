@@ -61,6 +61,7 @@ skills/init/without-a-pack.md   the same for a platform without a pack, with the
 agents/           ios-swift.md, android-kotlin.md: one per pack; platform.md: the general agent
 scripts/          platforms.py (the packs and the contract), traceability.py (scenario by platform matrix), scaffold.py (creates an app repository)
 scripts/tests/    unit tests for the scripts, the templates and the text of skills and agents
+evals/            the eval suite: one folder per case, and _fixtures/ with the app repository the cases start from
 templates/        spec/<language>/, one folder per pack, and repo/CLAUDE.md, which sends the requests made in an app repository to `go`: what scaffold.py copies
 docs/superpowers/ the original design and plan, in Italian; a record of why v0.1 looks like this, not kept in sync
 ```
@@ -71,6 +72,7 @@ docs/superpowers/ the original design and plan, in Italian; a record of why v0.1
 python3 -m unittest discover -s scripts/tests     # all tests, a few seconds
 python3 -m unittest scripts.tests.test_traceability -v     # one module
 claude plugin validate . --strict                 # the plugin manifest and the frontmatter
+claude plugin eval . --tag smoke --scaffold --allow-tools Bash Write Edit --no-publish     # real sessions, graded; about a minute
 claude --plugin-dir "$PWD"                        # try the plugin; run it from an empty folder, then /multipla:init
 ```
 
@@ -87,6 +89,7 @@ claude --plugin-dir "$PWD"                        # try the plugin; run it from 
 - **The three agents share their `Skills` section word for word**, and all three have `Skill` among their tools: without it an agent cannot invoke a skill. A test checks both.
 - **The three agents share their work cycle.** A pack changes how a platform is built, never how a scenario is handled; a test pins the sentences that must stay in all three. Change them together.
 - **The unit tests only read text.** They cannot tell whether a skill works. The proof is a real run: load the plugin with `--plugin-dir`, create an app, add a feature, fix a bug, and read what the orchestrator and the agents did. That needs Xcode, XcodeGen, an iOS simulator, the Android SDK and an emulator, and each test run takes minutes.
+- **The evals run real sessions, one turn each.** A case is a folder in `evals/` with a prompt, its graders and, when it starts from an app repository, a `fixture.sh` that sources `evals/_fixtures/app-repo.sh`. It is tagged `smoke` (which skill a request reaches and what it does first) or `slow` (it starts a platform agent). Run the smoke cases when you change a description or the first move of a skill, and both when you change an agent. Add a case when a real run shows a behaviour worth keeping. Three things about the runs shape the cases: the `CLAUDE.md` of the run's folder is not loaded, so a case measures the descriptions alone; a `tool_used` grader counts the calls of the session itself, and what an agent did is read from the trace with a `regex` grader; nothing may depend on git, which did not start inside the runs on the Mac the suite was written on. Always pass `--no-publish`: without it the report is uploaded.
 - **Scripts** run on Python 3.9 with the standard library only. Skills call them through `${CLAUDE_PLUGIN_ROOT}`, never through a relative path.
 - **Templates** use `__NAME__` placeholders; `test_templates.py` holds the list of the known ones. Every spec language has the same files.
 - **A new pack** is one catalog entry, one agent file, one template folder with a `run-tests.sh` and a `CLAUDE.md`, one setup guide, the checks of its fields in `scaffold.py`, and a reader in `traceability.py` when its test results come in a new format. `test_platforms.py` fails until all of them are there. If adding one needs to touch a skill, the design has drifted.
@@ -124,6 +127,17 @@ A third run put a pack beside a platform without one: the same product as an iPh
 - **A bug reported on one platform was there on the other too.** The regression test failed on both before the fix.
 - **Settling choices costs rounds.** A feature asked as "the minimum" went from 11 to 16 scenarios in three rounds of agents, and each round brought a new choice. The skills now leave out what only one platform can have, and leave the spec alone when the user says a point may differ. `feature` and `fix` still commit the platform code only after the choices are settled, so an interrupted session loses nothing but leaves it uncommitted.
 - **A session that ends while an agent is working loses that agent's report.** It happened because the run was driven without a terminal. The orchestrator recovered by running the tests again and reading the code.
+
+An eval suite, in `evals/`, now repeats part of this on every change: eight cases, one turn each, on a fixture with one command-line platform. Its first runs, three per case on Sonnet, showed:
+
+- **Plain words reached the right skill on the descriptions alone**, 15 runs out of 15: a new behaviour, a bug, a question on the state, a new app in an empty folder, an interrupted creation. A request that had nothing to do with the plugin started none of its skills. "How are things?" alone did not reach `status`; a question that names the app or the spec did.
+- **Without the plugin the same bug report changed the app code**, 3 runs out of 3. With it, every run compared the report with the spec first and left the next move to the user.
+- **An interrupted creation resumed from its notes**, in their language, and waited for a yes.
+- **An unclear scenario came back as a spec question**, 3 runs out of 3, with no test and no code written.
+- **Where the spec was silent the agent wrote a `choice:` line every time, and the choices differed**: asked to remove a plant, one run refused an unknown name with an error and two ignored it. That is the divergence between platforms, seen between runs of one agent.
+- **The agent did not read the other platform's folder or edit the spec**, as far as its tool calls show; what a shell command read is not checked.
+
+The suite does not cover what happens after the user's answer, a whole feature from the approval to the commit, or the packs.
 
 Still unknown:
 

@@ -206,10 +206,15 @@ Version 0.2 replaced the fixed mobile wizard with the two languages, the discove
 ```bash
 python3 -m unittest discover -s scripts/tests -v
 claude plugin validate . --strict
+claude plugin eval . --tag smoke --scaffold --allow-tools Bash Write Edit --no-publish
 claude --plugin-dir /path/to/mjm.skill.multipla
 ```
 
 Run the last command from an empty folder: `/multipla:init` scaffolds into the current directory.
+
+The third command runs the eval suite in `evals/`: real sessions with the plugin loaded, each graded on what it did and not on what the skills say. The `smoke` cases check which skill a request in plain words reaches and what that skill does first, with and without the plugin, and take a few seconds each. `--tag slow` runs the cases that start a platform agent and read its report. The cases start from a small app repository whose only platform is a command-line app in Python, so the suite needs Python and nothing else; `--scaffold` lets each case copy it into the folder of the run, and `--no-publish` keeps the report on your machine.
+
+A case is one turn. What a skill does after your answer, a whole feature from the approval to the commit, and the packs with their toolchains are not covered: for those the proof is still a real run.
 
 [.claude/CLAUDE.md](.claude/CLAUDE.md) states the purpose of the project, the rules every change must keep and how to work on the skills, the agents and the scripts.
 
