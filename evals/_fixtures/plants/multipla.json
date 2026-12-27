@@ -1,0 +1,19 @@
+{
+  "name": "Plants",
+  "conversation_language": "en",
+  "spec_language": "en",
+  "platforms": {
+    "cli": {
+      "label": "Command line",
+      "built_with": "Python 3, standard library only",
+      "tested_with": "unittest, driving the command through its arguments and its output",
+      "contract": {
+        "tests": "cli/tests/test_*.py",
+        "test_name": "def\\s+(test_\\w+)\\s*\\(",
+        "results": "cli/build/results",
+        "results_format": "junit",
+        "logs": ["cli/build/test.log"]
+      }
+    }
+  }
+}
