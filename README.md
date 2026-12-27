@@ -6,13 +6,24 @@ Cross-platform frameworks share code to save cost, and pay for it with an abstra
 
 It is a Claude Code plugin that covers the whole life of the product: it creates the repository, adds and changes features, and fixes bugs. In every phase you talk about behaviour, wording and brand. The agents write and test the platform code.
 
-Version 0.1 supports mobile: iOS (Swift, SwiftUI) and Android (Kotlin, Jetpack Compose).
+Which platforms a product gets is decided when the repository is created: `/multipla:init` asks what you are building and for whom, then proposes the platforms that fit. No platform is excluded. What the plugin requires of a platform is a **contract**, and a platform reaches it in one of two ways:
+
+- **With a pack.** The plugin ships a template, a setup guide and an agent for the platform, proven beforehand. Packs are added over time.
+
+  | Family | Platform | Built with | Builds on |
+  |---|---|---|---|
+  | Mobile | iOS | Swift, SwiftUI | macOS |
+  | Mobile | Android | Kotlin, Jetpack Compose | macOS |
+
+- **Without a pack.** Any other platform, such as a desktop one, or another way of building one of the platforms above. It writes its contract in `multipla.json`, a general agent generates its project during init, and the launch scenario proves it.
+
+Both kinds get the same infrastructure: the spec, the scenarios, the matrix, the branches, and the `feature`, `fix` and `status` commands, which never ask what a platform is built with. The difference is in what was proven before you started: without a pack the first green can take more attempts, and the code grows more idiomatic as the platform's conventions are written down.
 
 ## How it works
 
 ```
 my-app/
-├── multipla.json           active platforms and identifiers
+├── multipla.json           the platforms, their identifiers and the two languages
 ├── spec/                   the only thing the platforms share
 │   ├── product.md
 │   ├── brand/tokens.json
@@ -22,16 +33,46 @@ my-app/
 └── trace/report.md         scenario by platform matrix, generated
 ```
 
+There is one folder per chosen platform, named after its key; the example has the two mobile packs.
+
+### The contract
+
+Every platform keeps the same few things, whatever it is built with:
+
+- a folder named after its key, owned by one agent, with a `CLAUDE.md` that records how the project is built;
+- a `run-tests.sh` that builds the app, runs every acceptance test with nobody at the keyboard, and exits with a code other than 0 when something fails;
+- one acceptance test per scenario, driven through the user interface, with the scenario ID in its name;
+- the outcomes of the last run in a format the matrix reads, JUnit XML or the JSON that Xcode's result tool exports, and a log.
+
+For a pack the plugin knows where all of this is. A platform without a pack says it in `multipla.json`:
+
+```json
+"windows": {
+  "label": "Windows",
+  "built_with": "C#, WinUI 3",
+  "tested_with": "<the tool that runs the interface tests>",
+  "contract": {
+    "tests": "windows/Tests/**/*.cs",
+    "test_name": "public\\s+void\\s+(\\w+)\\s*\\(",
+    "results": "windows/build/results",
+    "results_format": "junit",
+    "logs": ["windows/build/test.log"]
+  }
+}
+```
+
+Init decides these values and shows them to you; you are not asked to choose paths.
+
 A feature file describes rules, screens and scenarios:
 
 ```markdown
 ### SC-002 Add an item
 - Given: no items
-- When: I tap `items.add`, type "Milk" in `item.name`, tap `item.save`
+- When: I choose `items.add`, enter "Milk" in `item.name`, choose `item.save`
 - Then: `items.list` contains a row with the text "Milk"
 ```
 
-The identifiers in backticks are names every platform must expose to its UI tests: accessibility identifiers on iOS, test tags on Android. Each platform implements the scenario as a native UI test whose name carries the ID (`test_SC002_addItem` in XCUITest, `sc002_addItem` in Compose UI Test). A feature is done when the rows of all its scenarios are green on every platform:
+A scenario says what the user does in words that hold on every platform, "choose" and "enter" rather than "tap" or "click". The identifiers in backticks are names every platform must expose to its UI tests: accessibility identifiers on iOS, test tags on Android. Each platform implements the scenario as a native UI test whose name carries the ID (`test_SC002_addItem` in XCUITest, `sc002_addItem` in Compose UI Test). A feature is done when the rows of all its scenarios are green on every platform:
 
 ```
 | Scenario | iOS | Android |
@@ -59,18 +100,27 @@ Five rules hold everything together:
 
 | Phase | Command | Use it to |
 |---|---|---|
-| Creation | `/multipla:init` | Create a new app repository: wizard, toolchain check, scaffold, first green matrix |
+| Creation | `/multipla:init` | Create a new app repository: languages, discovery, platform proposal, toolchain check, scaffold, first green matrix |
 | Evolution | `/multipla:feature` | Add or change behaviour, or the brand, starting from the spec |
 | Maintenance | `/multipla:fix` | Classify a bug against the spec, add a regression scenario, fix it |
 | Any time | `/multipla:status` | Show the matrix and explain every gap |
 
 ### Creating an app
 
-Run `/multipla:init` in an empty folder. It asks the product type, the platforms, the app name, the identifiers, the minimum OS versions and the language of the spec. It checks the toolchains and installs nothing without your consent, scaffolds the spec and one native project per platform, and runs the launch scenario until the matrix is green. Then it guides you through the product description and the brand tokens.
+Run `/multipla:init` in an empty folder. It goes through these steps:
+
+1. **Languages.** It asks which language to talk in and which language to write the spec in. They can differ: you may talk in Italian and keep the spec in English. Both are saved in `multipla.json`, and every later command uses them. Spec templates exist in English and Italian; for any other language init translates the English one.
+2. **Discovery.** It asks what the product is, who uses it, where and for how long, what they do most, which devices they have and what the product needs from the device. It tells you what it understood and waits for your confirmation.
+3. **Proposal.** It proposes two or three sets of platforms, the recommended one first, each with why it fits, what it costs and what it leaves out, and says which platforms have a pack. You choose one or name your own, including another way of building a platform that has a pack. A platform your machine cannot build is not chosen: init says so and asks whether to start with the others; if none can be built, it stops and creates nothing.
+4. **Settings and toolchains.** It asks the app name, the identifier and each platform's own settings, checks the toolchains of the chosen platforms and installs nothing without your consent.
+5. **Scaffold and proof.** It creates the spec and the project of every platform with a pack, has the general agent generate the project of every platform without one, and runs the launch scenario until the matrix is green.
+6. **Product and brand.** It drafts the product description from what you said in the discovery, and reviews the brand tokens with you.
+
+Until the configuration is written, init keeps your answers in `multipla-init.md`. If it is interrupted, for example because a toolchain has to be installed, run `/multipla:init` again in the same folder and it resumes from there. The file is never committed and init removes it at the end.
 
 ### Adding or changing a feature
 
-`/multipla:feature` starts with a conversation about what the app should do: no frameworks, no layouts, no platform names. It writes the rules, the screens and the scenarios in the spec and shows you the diff. Approving the spec is the only confirmation it always asks for. Then it dispatches one agent per platform, brings their spec questions back to you, writes your answers into the spec, and finishes when the matrix is green.
+`/multipla:feature` starts with a conversation about what the app should do, in the language chosen at init: no frameworks, no layouts, no platform names. It writes the rules, the screens and the scenarios in the spec and shows you the diff. Approving the spec is the only confirmation it always asks for. Then it dispatches one agent per platform, brings their spec questions back to you, writes your answers into the spec, and finishes when the matrix is green.
 
 ### Fixing a bug
 
@@ -93,21 +143,27 @@ Every platform gets the regression test, including those where nobody saw the bu
 You need the toolchain only for the platforms you choose.
 
 - macOS with Python 3.9 or later
+- A platform without a pack: whatever builds it and runs its interface tests from a command line; init lists and checks it
 - iOS: Xcode 16 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen), an iOS simulator
 - Android: JDK 17 to 24 (21 recommended; the pinned Gradle 8.14 does not run on newer JDKs), the Android SDK with platform-tools, platform 36 and Build-Tools 35.0.0 (Gradle downloads the Build-Tools on the first build if they are missing), an emulator image
 
-## Limits of version 0.1
+## Limits of version 0.2
 
-Version 0.1 has been run end to end once, on a small shopping-list app: 22 scenarios on both platforms, through creation, a feature change and one fix. That run closed green without hand-written code, and it showed some of the limits below.
+Version 0.1 was run end to end once, on a small shopping-list app: 22 scenarios on both mobile platforms, through creation, a feature change and one fix. That run closed green without hand-written code, and it showed some of the limits below.
 
-- Mobile only; desktop and web are not supported yet.
-- Agent isolation relies on the agents' instructions, not on a technical block.
+Version 0.2 replaced the fixed mobile wizard with the two languages, the discovery, the platform proposal, the contract and the platforms without a pack. Its unit tests pass, but they only read text and run the scripts: the new init has not been run end to end yet.
+
+- Only iOS and Android have a pack. No platform without a pack has been built yet: the contract, the general agent and the bootstrap step are untried, on desktop as anywhere else.
+- A platform must be built and tested on the machine Claude Code runs on. The two packs need macOS.
+- A platform without a pack depends on what the model knows about it, and on that platform having a way to run interface tests unattended.
+- Agent isolation relies on the agents' instructions, not on a technical block. The general agent is told which folder is its own in the brief.
 - The matrix proves that a test exists and passes on each platform. It does not prove that two tests check the same thing; the shared identifiers, data and expected results in the scenario are what keeps them equivalent.
 - What the spec does not state can differ between platforms while the matrix stays green, for example a placeholder text. If it matters, write it in a scenario.
 - Agents are told to return a question when the spec is unclear. In the first run they chose instead and wrote the choice in their report notes.
 - The matrix reads the results of the last test run. Run the tests before trusting it.
 - Test runs take minutes. The skills and agents run them in the background and wait.
-- The platforms are chosen at init. Adding one to an existing repository is not possible yet.
+- The platforms are chosen at init. Adding one to an existing repository is not possible yet, so a product cannot start on one family and reach another later.
+- A repository created with version 0.1 has no `conversation_language` in `multipla.json`. The commands then talk in the language you write in; add the field to fix the language.
 - No shared API contracts, no CI setup, no store release.
 
 ## Development

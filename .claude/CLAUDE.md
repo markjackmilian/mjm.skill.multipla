@@ -12,14 +12,23 @@ The goal is a skill people can use on a real product, not a sketch of an idea. I
 
 | Phase | Skill | What it does |
 |---|---|---|
-| Creation | `init` | Asks the product type and the platforms, checks the toolchains, scaffolds the spec and one native project per platform, proves the chain with one green scenario |
+| Creation | `init` | Asks the two languages, finds out what the product is, proposes the platforms that fit, checks the toolchains, scaffolds the spec and one native project per platform, proves the chain with one green scenario |
 | Evolution | `feature` | Turns a request into rules, screens and scenarios in the spec, gets approval, dispatches the platform agents, closes on a green matrix |
 | Maintenance | `fix` | Classifies a bug against the spec, writes the regression scenario, fixes every affected platform |
 | Any time | `status` | Rebuilds the matrix and explains each gap |
 
 The person using the plugin talks about behaviour, wording and brand. They should never have to write or read platform code to get a change done. Judge every change to this repository against that.
 
-Today the plugin supports mobile: iOS (Swift, SwiftUI) and Android (Kotlin, Jetpack Compose). Desktop is the next product type; nothing in the design should assume there are only two platforms or only mobile ones.
+There is no product type and no closed list of platforms. A product has the set of platforms its owner chose at init, from one family or from several, and every platform keeps one **contract**: a folder named after its key, a `run-tests.sh`, one UI test per scenario with the ID in its name, the outcomes in a format the matrix reads, a log, and a `CLAUDE.md` with its conventions. A platform reaches the contract in one of two ways:
+
+- **A pack**: the plugin ships its template, its setup guide and its agent, and `scripts/platforms.py` holds its contract. iOS (Swift, SwiftUI) and Android (Kotlin, Jetpack Compose) have one. Packs are the verticals, added one at a time as they are proven.
+- **Without a pack**: the platform writes its contract in `multipla.json`, and the general agent `multipla:platform` generates the project during init and maintains it afterwards. This is how someone uses a platform, or a way of building one, that has no vertical yet, and still gets the whole infrastructure. An entry with a `contract` never uses a pack, even when its key has one.
+
+Nothing may assume there are only two platforms, only mobile ones, or only packs. No skill names a platform, and `feature`, `fix` and `status` treat both kinds the same; tests check it.
+
+An app repository has two languages in `multipla.json`. `conversation_language` is the one the skills talk to the user in; `spec_language` is the one the files of `spec/` are written in, and the matrix labels follow it. They can differ.
+
+Until `multipla.json` is written, `init` keeps the user's answers in `multipla-init.md` in the app repository, so that an interrupted run resumes instead of asking again. It is never committed, and `init` removes it at the end.
 
 ## Names
 
@@ -44,10 +53,12 @@ Every skill, agent and template exists to uphold these. A change that weakens on
 ```
 .claude-plugin/   plugin.json and marketplace.json: the repository is its own marketplace
 skills/           init, feature, fix, status: the orchestration, one SKILL.md each
-agents/           ios-swift.md, android-kotlin.md: one file per platform
-scripts/          traceability.py (scenario by platform matrix), scaffold.py (creates an app repository)
+skills/init/platforms/   one setup guide per pack: what init asks, checks and writes for it
+skills/init/without-a-pack.md   the same for a platform without a pack, with the rules of the contract
+agents/           ios-swift.md, android-kotlin.md: one per pack; platform.md: the general agent
+scripts/          platforms.py (the packs and the contract), traceability.py (scenario by platform matrix), scaffold.py (creates an app repository)
 scripts/tests/    unit tests for the scripts, the templates and the text of skills and agents
-templates/        spec/<language>/, ios/, android/: what scaffold.py copies
+templates/        spec/<language>/, and one folder per pack: what scaffold.py copies
 docs/superpowers/ the original design and plan, in Italian; a record of why v0.1 looks like this, not kept in sync
 ```
 
@@ -62,14 +73,20 @@ claude --plugin-dir "$PWD"                        # try the plugin; run it from 
 
 `scripts/traceability.py <app repo>` exits with 0 when the matrix is aligned, 1 when it is not, 2 when the app repository itself is broken. The skills rely on these codes.
 
+`scripts/platforms.py catalog` prints the packs, the kind of machine each builds on and where the guides are, for `init`. `scripts/platforms.py active <app repo>` prints the platforms of a repository with their agent, test command and logs, and its two languages; `feature`, `fix` and `status` start from it. It resolves each platform to its pack or to the contract in `multipla.json`, and it is the only place that does.
+
 ## Working here
 
 - **Skills and agents are prose that Claude executes.** Their wording is the behaviour. `scripts/tests/test_plugin_files.py` pins the sentences that matter; when you add a rule to a skill or an agent, add the assertion first.
-- `feature` and `fix` share their "not green" section word for word, and a test checks it. Change both together.
+- `feature` and `fix` share their "not green" section word for word, and `feature`, `fix` and `status` share their "Platforms and languages" section. Tests check both. Change the copies together.
+- **No skill names a platform**, its agent or its tools. What is true of one platform only goes in its pack: the catalog entry, the setup guide, the template or the agent.
+- **The three agents share their work cycle.** A pack changes how a platform is built, never how a scenario is handled; a test pins the sentences that must stay in all three. Change them together.
 - **The unit tests only read text.** They cannot tell whether a skill works. The proof is a real run: load the plugin with `--plugin-dir`, create an app, add a feature, fix a bug, and read what the orchestrator and the agents did. That needs Xcode, XcodeGen, an iOS simulator, the Android SDK and an emulator, and each test run takes minutes.
 - **Scripts** run on Python 3.9 with the standard library only. Skills call them through `${CLAUDE_PLUGIN_ROOT}`, never through a relative path.
 - **Templates** use `__NAME__` placeholders; `test_templates.py` holds the list of the known ones. Every spec language has the same files.
-- **A new platform** is one agent file, one template folder, and the parts of `scaffold.py` and `traceability.py` that must know its test results. If adding one needs more than that, the design has drifted.
+- **A new pack** is one catalog entry, one agent file, one template folder with a `run-tests.sh` and a `CLAUDE.md`, one setup guide, the checks of its fields in `scaffold.py`, and a reader in `traceability.py` when its test results come in a new format. `test_platforms.py` fails until all of them are there. If adding one needs to touch a skill, the design has drifted.
+- **A pack should grow out of a platform that worked without one.** The `CLAUDE.md` the general agent wrote in a real app, and the contract in that app's `multipla.json`, are the first draft of the template and of the catalog entry.
+- **The contract is the interface of the plugin.** A change to it reaches every app repository that has a platform without a pack: treat it like a change to an invariant.
 - Everything committed here is in English. The spec of an app repository is written in the language its owner picks in the wizard, and the matrix labels follow it (`en` and `it` exist).
 - The maintainer works in Italian: talk to them in Italian.
 
@@ -83,4 +100,10 @@ A first end-to-end run (a shopping-list app, 22 scenarios, both platforms, throu
 - **Isolation is an instruction, not a block.** One agent stopped every Gradle daemon on the machine.
 - **One small app, one run.** Nothing is known yet about larger products, repeatability, or a person who is not also the author.
 
-Mobile is the only product type, and the README lists the other limits of version 0.1.
+Since that run the fixed mobile wizard became the two languages, the discovery, the platform proposal, the contract and the platforms without a pack. None of that has been through a real run yet:
+
+- The new `init` conversation was never held with a person, and nobody has checked how well the proposal follows from the discovery.
+- **No platform without a pack was ever built.** The general agent, the bootstrap step and the contract are prose and unit tests. The first real one, most likely a desktop platform, will show what the contract misses and what the general agent gets wrong without written conventions.
+- The orchestrator decides the contract of such a platform from what it knows. A wrong pattern in `test_name` shows up as tests without a scenario or as scenarios that stay `missing`, not as an error.
+
+The README lists the other limits.
