@@ -3,9 +3,12 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -215,6 +218,14 @@ class ParseScenariosTest(RepoCase):
     def test_headings_that_only_start_with_sc_are_not_scenarios(self):
         self.feature("### SC-001 Avvio\n\n## Scenari\n### Schermata 2\n### Scale 1:2\n")
         self.assertEqual([s.id for s in t.parse_scenarios(self.repo)], ["SC-001"])
+
+    def test_reads_feature_files_in_subfolders(self):
+        self.feature()
+        self.feature("### SC-003 Altro\n", name="lista/F-002-altro.md")
+        self.assertEqual(
+            [(s.id, s.file) for s in t.parse_scenarios(self.repo)][-1],
+            ("SC-003", "lista/F-002-altro.md"),
+        )
 
     def test_no_features_folder_gives_no_scenarios(self):
         self.assertEqual(t.parse_scenarios(self.repo), [])
@@ -430,6 +441,16 @@ class MatrixTest(RepoCase):
         self.assertIn("SC-007", str(raised.exception))
         self.assertIn("andriod", str(raised.exception))
 
+    def test_restriction_to_no_platform_of_the_app_is_an_error(self):
+        """A row that is not applicable everywhere would be green with no test at all."""
+        self.green_repo()
+        self.config(platforms={"ios": CONFIG["platforms"]["ios"]})
+        self.feature("### SC-007 Rotazione\n- Piattaforme: android\n", name="F-002-rotazione.md")
+        with self.assertRaises(t.TraceError) as raised:
+            t.build_matrix(self.repo)
+        self.assertIn("SC-007", str(raised.exception))
+        self.assertIn("no platform of this app", str(raised.exception))
+
     def test_empty_restriction_is_an_error(self):
         self.green_repo()
         self.feature("### SC-007 Rotazione\n- Piattaforme: ,\n", name="F-002-rotazione.md")
@@ -582,10 +603,10 @@ class OwnContractTest(RepoCase):
 
 
 class CliCase(RepoCase):
-    def run_cli(self):
+    def run_cli(self, *arguments):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = t.main([str(self.repo)])
+            code = t.main([str(self.repo), *arguments])
         return code, out.getvalue(), err.getvalue()
 
 
@@ -667,6 +688,233 @@ class CliTest(CliCase):
         code, _, _ = self.run_cli()
         self.assertEqual(code, 2)
         self.assertFalse((self.repo / "trace" / "report.md").exists())
+
+
+class OutdatedRunTest(CliCase):
+    """Results older than the code say nothing about the code as it is now."""
+
+    APP = "ios/App/ListView.swift"
+
+    def setUp(self):
+        super().setUp()
+        self.green_repo()
+        self.config(spec_language="en")
+        write(self.repo / self.APP, "struct ListView {}\n")
+        write(self.repo / "ios" / ".gitignore", "build/\n")
+        self.git("init", "-q")
+        self.git("add", ".")
+        for path in self.repo.rglob("*"):
+            self.age(path, 100)
+        self.age(self.repo / "ios" / "build" / "test-results.json", 50)
+
+    def git(self, *arguments):
+        subprocess.run(["git", *arguments], cwd=str(self.repo), check=True, capture_output=True)
+
+    def age(self, path, seconds):
+        """Make a file as old as if it was written so many seconds ago."""
+        moment = self.repo.stat().st_ctime - seconds
+        os.utime(str(path), (moment, moment))
+
+    def touch(self, relative, text="new\n"):
+        write(self.repo / relative, text)
+
+    def assert_outdated(self, *fragments):
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn("| SC-002 Aggiungere un elemento | outdated | pass |", out)
+        self.assertIn("## Outdated", out)
+        for fragment in fragments:
+            self.assertIn(fragment, out)
+
+    def assert_aligned(self):
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("utdated", out)
+
+    def test_results_newer_than_the_code_count(self):
+        self.assert_aligned()
+
+    def test_app_code_changed_after_the_run(self):
+        self.touch(self.APP)
+        self.assert_outdated("- iOS: the last test run is older than `%s`" % self.APP)
+
+    def test_a_new_file_counts_as_a_change(self):
+        self.touch("ios/App/DetailView.swift")
+        self.assert_outdated("`ios/App/DetailView.swift`")
+
+    def test_test_code_changed_after_the_run(self):
+        self.ios_tests()
+        self.assert_outdated("`ios/UITests/ListUITests.swift`")
+
+    def test_a_deleted_file_counts_as_a_change(self):
+        (self.repo / self.APP).unlink()
+        self.assert_outdated("`%s`" % self.APP)
+
+    def test_a_deleted_folder_counts_as_a_change(self):
+        (self.repo / self.APP).unlink()
+        (self.repo / "ios" / "App").rmdir()
+        self.assert_outdated("`%s`" % self.APP)
+
+    def test_a_file_deleted_before_the_run_does_not(self):
+        (self.repo / self.APP).unlink()
+        self.age(self.repo / "ios" / "App", 80)
+        self.assert_aligned()
+
+    def test_a_failure_of_an_old_run_is_outdated_too(self):
+        self.ios_results({"test_SC001_appLaunches": "Passed", "test_SC002_addItem": "Failed"})
+        self.age(self.repo / "ios" / "build" / "test-results.json", 50)
+        self.touch(self.APP)
+        self.assert_outdated()
+
+    def test_another_run_is_enough(self):
+        self.touch(self.APP)
+        self.age(self.repo / self.APP, 40)
+        self.age(self.repo / "ios" / "build" / "test-results.json", 30)
+        self.assert_aligned()
+
+    def test_what_does_not_change_the_app_is_left_out(self):
+        self.touch("ios/build/xcodebuild.log")  # ignored by git
+        self.touch("ios/CLAUDE.md")  # an agent writes it after its last run
+        self.touch("ios/.DS_Store")
+        self.touch("ios/.idea/workspace.xml")
+        self.assert_aligned()
+
+    def test_results_and_logs_are_left_out_even_when_git_does_not_ignore_them(self):
+        (self.repo / "ios" / ".gitignore").unlink()
+        self.touch("ios/build/xcodebuild.log")
+        self.assert_aligned()
+
+    def test_the_oldest_file_of_a_run_decides(self):
+        """An outcome left by an earlier run must not pass as one of the last run."""
+        self.age(self.repo / "android/app/src/androidTest/java/com/example/spesa/ListTest.kt", 60)
+        self.android_results({"sc003_other": "pass"}, file="TEST-new.xml")
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn("| SC-002 Aggiungere un elemento | pass | outdated |", out)
+
+    def test_without_git_the_test_files_are_still_checked(self):
+        with unittest.mock.patch.object(t.subprocess, "run", side_effect=OSError("no git")):
+            self.assert_aligned()
+            self.ios_tests()
+            self.assert_outdated("`ios/UITests/ListUITests.swift`")
+
+    def test_a_missing_test_stays_missing(self):
+        self.ios_tests("func test_SC001_appLaunches() {}\n")
+        _, out, _ = self.run_cli()
+        self.assertIn("| SC-002 Aggiungere un elemento | missing | pass |", out)
+
+
+class OutdatedScenarioTest(CliCase):
+    """A test that passed for the old text of a scenario proves nothing about the new one."""
+
+    def setUp(self):
+        super().setUp()
+        self.green_repo()
+        self.config(spec_language="en")
+        self.assertEqual(self.run_cli()[0], 0)
+
+    def records(self):
+        return json.loads((self.repo / "trace" / "confirmed.json").read_text(encoding="utf-8"))
+
+    def reword(self):
+        self.feature(FEATURE.replace('contiene "Latte"', 'contiene "LATTE"'))
+
+    def row(self, out):
+        return next(line for line in out.splitlines() if line.startswith("| SC-002"))
+
+    def test_the_first_pass_records_the_text(self):
+        records = self.records()
+        self.assertEqual(sorted(records), ["SC-001", "SC-002"])
+        self.assertEqual(sorted(records["SC-002"]), ["android", "ios"])
+
+    def test_changed_text_makes_the_scenario_outdated(self):
+        self.reword()
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn("| SC-001 L'app si avvia | pass | pass |", out)
+        self.assertIn("| SC-002 Aggiungere un elemento | outdated | outdated |", out)
+        self.assertIn("- iOS: the text of SC-002 changed after its test was written", out)
+
+    def test_checking_or_running_the_tests_again_is_not_enough(self):
+        self.reword()
+        self.run_cli()
+        self.ios_results({"test_SC001_appLaunches": "Passed", "test_SC002_addItem": "Passed"})
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn("outdated | outdated", self.row(out))
+
+    def test_confirming_a_platform_leaves_the_others_outdated(self):
+        self.reword()
+        code, out, _ = self.run_cli("--confirm", "ios", "SC-002")
+        self.assertEqual(code, 1)
+        self.assertIn("| pass | outdated |", self.row(out))
+        code, out, _ = self.run_cli("--confirm", "android", "SC-001", "SC-002")
+        self.assertEqual(code, 0, out)
+
+    def test_several_platforms_can_be_confirmed_at_once(self):
+        self.reword()
+        code, _, _ = self.run_cli("--confirm", "ios", "SC-002", "--confirm", "android", "SC-002")
+        self.assertEqual(code, 0)
+
+    def test_the_old_text_put_back_needs_no_confirmation(self):
+        self.reword()
+        self.run_cli()
+        self.feature()
+        self.assertEqual(self.run_cli()[0], 0)
+
+    def test_title_spaces_and_restriction_are_not_the_behaviour(self):
+        text = FEATURE.replace("### SC-002 Aggiungere", "### SC-002  Inserire")
+        text = text.replace("- Dati: nessun elemento\n", "- Dati:  nessun elemento  \n\n")
+        text = text.replace("- Quando: tocco", "- Piattaforme: ios, android\n- Quando: tocco")
+        self.feature(text)
+        self.assertEqual(self.run_cli()[0], 0)
+
+    def test_a_test_that_does_not_pass_is_not_confirmed(self):
+        self.reword()
+        self.ios_results({"test_SC001_appLaunches": "Passed", "test_SC002_addItem": "Failed"})
+        code, out, err = self.run_cli("--confirm", "ios", "SC-002")
+        self.assertEqual(code, 1)
+        self.assertIn("| fail | outdated |", self.row(out))
+        self.assertIn("SC-002 on ios was not confirmed: fail", err)
+        self.ios_results({"test_SC001_appLaunches": "Passed", "test_SC002_addItem": "Passed"})
+        self.assertIn("| outdated | outdated |", self.row(self.run_cli()[1]))
+
+    def test_a_new_test_needs_no_confirmation(self):
+        """A test written after the text changed was written for the new text."""
+        self.reword()
+        self.ios_tests("func test_SC001_appLaunches() {}\n")
+        self.ios_results({"test_SC001_appLaunches": "Passed"})
+        self.run_cli()
+        self.assertNotIn("ios", self.records()["SC-002"])
+        self.ios_tests()
+        self.ios_results({"test_SC001_appLaunches": "Passed", "test_SC002_addItem": "Passed"})
+        self.assertIn("| pass | outdated |", self.row(self.run_cli()[1]))
+
+    def test_a_scenario_taken_out_of_the_spec_is_forgotten(self):
+        self.feature(FEATURE[: FEATURE.index("### SC-002")])
+        self.run_cli()
+        self.assertEqual(sorted(self.records()), ["SC-001"])
+
+    def test_confirming_what_does_not_exist_is_an_error(self):
+        for arguments in [("windows", "SC-002"), ("ios", "SC-099"), ("ios",)]:
+            code, _, err = self.run_cli("--confirm", *arguments)
+            self.assertEqual(code, 2, arguments)
+            self.assertIn("--confirm", err)
+
+    def test_broken_records_are_an_error(self):
+        for text in ["{", "[]", '{"SC-001": "x"}', '{"SC-001": {"ios": 1}}']:
+            write(self.repo / "trace" / "confirmed.json", text)
+            code, _, err = self.run_cli()
+            self.assertEqual(code, 2, text)
+            self.assertIn("confirmed.json", err)
+
+    def test_italian_labels(self):
+        self.config()
+        self.reword()
+        _, out, _ = self.run_cli()
+        self.assertIn("| superato | superato |", self.row(out))
+        self.assertIn("## Superati", out)
+        self.assertIn("- iOS: il testo di SC-002 \u00e8 cambiato dopo la scrittura del test", out)
 
 
 class MalformedInputTest(CliCase):
