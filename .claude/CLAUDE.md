@@ -116,11 +116,20 @@ A second run tried them on the smallest case: a command-line app for macOS in Sw
 - **The brand went stale**: the bootstrap built the theme from the template's tokens, before the user reviewed them. The bootstrap now leaves the brand for the first feature.
 - **The agent followed the owner's skill and kept its boundaries**, and said where it departed from the skill: it wrote the nine failing tests in one go.
 
-Still unknown after that run:
+A third run put a pack beside a platform without one: the same product as an iPhone app and as a command-line app for macOS, one skill of the owner's for both agents, through creation, a feature and a fix. It closed green on both, 17 scenarios. What it showed:
 
-- **A platform with a real window.** A terminal is the easiest interface to test. A desktop or web interface without a pack will ask more of the contract and of the general agent.
-- **Several platforms at once without a pack, or a pack beside one.** With one platform nothing can diverge, so the weaknesses of the first run were not tested again.
-- **A person who is not the author**, and a product larger than a dozen scenarios.
+- **The three fixes of the second run held.** init waited for a yes, the bootstrap left the brand alone, and both agents, the pack's too, wrote `choice:` lines.
+- **A green matrix hid a divergence, and the `choice:` lines found it.** One platform accepted "+3" as an interval and the other refused it, with every scenario passing on both. The orchestrator compared the choices, asked the user and wrote the answer in the spec as scenarios.
+- **Where the spec stated texts and results, the tests were equivalent.** On the scenarios compared by hand both platforms asserted the same data, the same wording and the same outcome.
+- **A bug reported on one platform was there on the other too.** The regression test failed on both before the fix.
+- **Settling choices costs rounds.** A feature asked as "the minimum" went from 11 to 16 scenarios in three rounds of agents, and each round brought a new choice. The skills now leave out what only one platform can have, and leave the spec alone when the user says a point may differ. `feature` and `fix` still commit the platform code only after the choices are settled, so an interrupted session loses nothing but leaves it uncommitted.
+- **A session that ends while an agent is working loses that agent's report.** It happened because the run was driven without a terminal. The orchestrator recovered by running the tests again and reading the code.
+
+Still unknown:
+
+- **A platform with a real window, without a pack.** Both runs used a terminal. On macOS a windowed interface test needs Automation Mode, which only the owner of the machine can turn on.
+- **Two platforms without a pack**, and a product larger than a dozen scenarios.
+- **A person who is not the author.** In both runs the maintainer's assistant played the person.
 - The orchestrator decides the contract of a platform without a pack from what it knows. A wrong pattern in `test_name` shows up as tests without a scenario or as scenarios that stay `missing`, not as an error.
 
 The README lists the other limits.

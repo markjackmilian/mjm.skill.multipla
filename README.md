@@ -182,10 +182,11 @@ You need the toolchain only for the platforms you choose.
 
 Version 0.1 was run end to end once, on a small shopping-list app: 22 scenarios on both mobile platforms, through creation, a feature change and one fix. That run closed green without hand-written code, and it showed some of the limits below.
 
-Version 0.2 replaced the fixed mobile wizard with the two languages, the discovery, the platform proposal, the contract and the platforms without a pack. It was run end to end once on the smallest case: a command-line app for macOS, one platform without a pack, with one skill of the owner's for the agent, through creation, a feature of nine scenarios and one fix. That run closed green without hand-written code too.
+Version 0.2 replaced the fixed mobile wizard with the two languages, the discovery, the platform proposal, the contract and the platforms without a pack. It was run end to end once on the smallest case: a command-line app for macOS, one platform without a pack, with one skill of the owner's for the agent, through creation, a feature of nine scenarios and one fix. A third run put the iOS pack beside that command-line platform, through creation, a feature and a fix, 17 scenarios. Both closed green without hand-written code.
 
 - Only iOS and Android have a pack. The one platform built without a pack so far is a command-line app, the easiest interface to test: a desktop or web interface without a pack is untried.
-- No product has yet mixed a pack with a platform without one, or had two platforms without a pack.
+- No product has yet had two platforms without a pack.
+- On macOS, interface tests of an app with a window need Automation Mode, which only you can turn on. Without it such a platform cannot be tested unattended.
 - An agent working with a skill of yours was tried once, with one skill. It followed the skill and said where it departed from it.
 - Plain words reach the plugin reliably only inside an app repository. In an empty folder another plugin may answer first: type `/multipla:go`.
 - A platform must be built and tested on the machine Claude Code runs on. The two packs need macOS.
@@ -193,7 +194,7 @@ Version 0.2 replaced the fixed mobile wizard with the two languages, the discove
 - Agent isolation relies on the agents' instructions, not on a technical block. The general agent is told which folder is its own in the brief.
 - The matrix proves that a test exists and passes on each platform. It does not prove that two tests check the same thing; the shared identifiers, data and expected results in the scenario are what keeps them equivalent.
 - What the spec does not state can differ between platforms while the matrix stays green, for example a placeholder text. If it matters, write it in a scenario.
-- Agents are told to return a question when the spec is unclear. In both runs an agent chose instead and wrote the choice in its report notes. The skills now take such a note back to you and into the spec, which is untried.
+- Agents are told to return a question when the spec is unclear. In both runs an agent chose instead and wrote the choice in its report notes. The skills now take such a note back to you and into the spec. In the third run this caught a difference between two platforms that the matrix showed as green, and it cost extra rounds of agents: say that a point may differ between platforms when it does not matter to you.
 - The matrix reads the results of the last test run. Run the tests before trusting it.
 - Test runs take minutes. The skills and agents run them in the background and wait.
 - The platforms are chosen at init. Adding one to an existing repository is not possible yet, so a product cannot start on one family and reach another later.
