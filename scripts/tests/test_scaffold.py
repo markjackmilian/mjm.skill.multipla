@@ -108,6 +108,14 @@ class ScaffoldTest(ScaffoldCase):
         self.assertTrue(guide.startswith("# Mine\n\nMy own rules.\n\n"), guide[:40])
         self.assertEqual(guide.count("multipla:go"), 1)
 
+    def test_a_guide_that_cannot_be_read_is_an_error_and_writes_nothing(self):
+        self.config()
+        (self.repo / "CLAUDE.md").write_bytes(b"perch\xe9\n")
+        with self.assertRaises(s.ScaffoldError) as raised:
+            s.scaffold(self.repo)
+        self.assertIn("CLAUDE.md", str(raised.exception))
+        self.assertFalse((self.repo / "spec").exists())
+
     def test_a_guide_is_not_completed_twice(self):
         self.config()
         own = "# Mine\n\nRequests go through multipla:go here.\n"

@@ -202,6 +202,17 @@ GUIDE = "CLAUDE.md"
 ENTRY_SKILL = "multipla:go"
 
 
+def read_guide(repo: Path) -> Optional[str]:
+    """The CLAUDE.md the repository already has, if any."""
+    target = repo / GUIDE
+    if not target.exists():
+        return None
+    try:
+        return target.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        raise ScaffoldError("%s is not valid UTF-8: %s" % (GUIDE, error))
+
+
 def write_guide(repo: Path, templates: Path) -> None:
     """Give the repository the CLAUDE.md that sends every request to the entry skill.
 
@@ -212,11 +223,10 @@ def write_guide(repo: Path, templates: Path) -> None:
         return
     section = source.read_text(encoding="utf-8")
     target = repo / GUIDE
-    if not target.exists():
+    current = read_guide(repo)
+    if current is None:
         target.write_text(section, encoding="utf-8")
-        return
-    current = target.read_text(encoding="utf-8")
-    if ENTRY_SKILL not in current:
+    elif ENTRY_SKILL not in current:
         target.write_text(current.rstrip("\n") + "\n\n" + section, encoding="utf-8")
 
 
@@ -235,6 +245,7 @@ def scaffold(repo: Path, templates: Path = TEMPLATES) -> List[str]:
             raise ScaffoldError("%s/ already exists; refusing to overwrite it" % name)
 
     values = placeholders(config, packs)
+    read_guide(repo)  # One that cannot be completed stops here, before anything is written.
     for name, source in plan:
         render_tree(source, repo / name, values)
     write_guide(repo, templates)
