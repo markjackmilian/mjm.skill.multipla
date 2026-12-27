@@ -47,7 +47,7 @@ my-app/
 ├── ios/                    native project, owned by the iOS agent
 ├── android/                native project, owned by the Android agent
 ├── macos-cli/              native project, owned by the general agent
-└── trace/report.md         scenario by platform matrix, generated
+└── trace/                  scenario by platform matrix, generated
 ```
 
 There is one folder per chosen platform, named after its key. This product has two phone apps and a command-line app for the Mac.
@@ -69,6 +69,8 @@ A scenario says what the user does in words that hold on every platform, "choose
 | SC-001 The app launches | pass | pass | pass |
 | SC-002 Add an item | pass | pass | pass |
 ```
+
+A pass counts only for the code and the text it was obtained with. When a file of a platform changed after its last test run, or the text of a scenario changed after its test was written, the cell says `outdated` and the feature is not done. `trace/confirmed.json` records which text each test was checked against; the plugin writes it, and it is committed with the report.
 
 Five rules hold everything together:
 
@@ -178,7 +180,7 @@ Every platform gets the regression test, including those where nobody saw the bu
 
 ### Branches and commits
 
-`feature` and `fix` put each change on its own branch, `feature/F-<nnn>-<slug>` or `fix/SC-<nnn>-<slug>`, when they start from `main` or `master`; on any other branch they stay where you are. The spec, the code of every platform and the report land together on that branch, as separate commits. The skills never merge or push it.
+`feature` and `fix` put each change on its own branch, `feature/F-<nnn>-<slug>` or `fix/SC-<nnn>-<slug>`, when they start from `main` or `master`; on any other branch they stay where you are. The spec, the code of every platform and the report land together on that branch, as separate commits. The skills never merge or push it. When the repository holds work that is not committed yet, they show it and ask before they start, so that it does not end up in their commits.
 
 ## Your own way of working
 
@@ -222,7 +224,9 @@ Version 0.2 replaced the fixed mobile wizard with the two languages, the discove
 - The matrix proves that a test exists and passes on each platform. It does not prove that two tests check the same thing; the shared identifiers, data and expected results in the scenario are what keeps them equivalent.
 - What the spec does not state can differ between platforms while the matrix stays green, for example a placeholder text. If it matters, write it in a scenario.
 - Agents are told to return a question when the spec is unclear. In both runs an agent chose instead and wrote the choice in its report notes. The skills now take such a note back to you and into the spec. In the third run this caught a difference between two platforms that the matrix showed as green, and it cost extra rounds of agents: say that a point may differ between platforms when it does not matter to you.
-- The matrix reads the results of the last test run. Run the tests before trusting it.
+- The matrix reads the results of the last test run. It says `outdated` when a file of the platform changed since then, and it relies on git to tell the platform's files from build output: without git it looks at the test files only.
+- Only the text of the scenarios is followed. A change to a rule, a screen or a brand token that touches no scenario makes nothing `outdated`: if it was interrupted before the agents worked on it, the matrix does not show it.
+- The Android pack was run end to end with version 0.1 only. Its agent has changed since then, and so has everything around it.
 - Test runs take minutes. The skills and agents run them in the background and wait.
 - The platforms are chosen at init. Adding one to an existing repository is not possible yet, so a product cannot start on one family and reach another later.
 - A repository created with version 0.1 has no `conversation_language` in `multipla.json`. The commands then talk in the language you write in; add the field to fix the language.

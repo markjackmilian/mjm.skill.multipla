@@ -78,10 +78,13 @@ claude --plugin-dir "$PWD"                        # try the plugin; run it from 
 
 `scripts/traceability.py <app repo>` exits with 0 when the matrix is aligned, 1 when it is not, 2 when the app repository itself is broken. The skills rely on these codes.
 
+A pass counts only while it is fresh. `traceability.py` marks a cell `outdated` when a file of the platform is newer than its results, or when the text of the scenario is not the one its test was checked against. The first pass of a new test records the text by itself; after a change of the text only `--confirm <platform key> <SC-nnn>...` does, and `feature` and `fix` call it for what an agent reported as `pass`. The records are in `trace/confirmed.json` of the app repository and are committed. None of this asks anything new of a platform: the contract is unchanged.
+
 `scripts/platforms.py catalog` prints the packs, the kind of machine each builds on and where the guides are, for `init`. `scripts/platforms.py active <app repo>` prints the platforms of a repository with their agent, test command and logs, and its two languages; `feature`, `fix` and `status` start from it, and the `Skills` line of every brief comes from it. It resolves each platform to its pack or to the contract in `multipla.json`, and it is the only place that does.
 
 ## Working here
 
+- **Raise `version` in `plugin.json` with every push that changes a skill, an agent, a script or a template.** While it stays the same, whoever installed the plugin gets nothing new.
 - **Skills and agents are prose that Claude executes.** Their wording is the behaviour. `scripts/tests/test_plugin_files.py` pins the sentences that matter; when you add a rule to a skill or an agent, add the assertion first.
 - `feature` and `fix` share their "not green" section word for word, and `feature`, `fix` and `status` share their "Platforms and languages" section. Tests check both. Change the copies together.
 - **`go` only chooses.** It does none of the work of the skill it picks, and repeats none of its checks. A rule about how a feature or a fix is done goes in that skill, never in `go`.
