@@ -48,7 +48,7 @@ Four rules hold everything together:
 ## Install
 
 ```
-/plugin marketplace add markjackmilian/multinative
+/plugin marketplace add markjackmilian/mjm.skill.multipla
 /plugin install multinative@markjackmilian
 ```
 
