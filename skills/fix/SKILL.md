@@ -28,6 +28,21 @@ Read what the check printed and act on each kind of problem. Dispatches use the 
 | A test without a scenario | Dispatch that platform's agent with the scenario ID under `Removed`, or the test's name when it carries no ID. If the user wants the behaviour that test describes, it needs a scenario first, through `/multipla:feature`. |
 | Exit code 2 and no matrix | The repository itself is broken. Show the message and stop. |
 
+## Working branch
+
+A change lands on one branch: the spec, every platform's code and the report together, never one branch per platform. Before the first commit of the change, run `git branch --show-current`:
+
+- It prints `main` or `master` (or the repository's default branch, when that has another name), or nothing: create the branch and switch to it.
+
+  ```bash
+  git switch -c fix/SC-<nnn>-<slug>
+  ```
+
+  Take the number from the regression scenario and the slug from its title, as in `fix/SC-022-long-list`. If the name is taken, ask the user whether to continue on that branch or to pick another name.
+- It prints any other name: the user already chose where to work. Stay on that branch.
+
+Every later commit of the change goes on the same branch. Never merge the branch and never push it: the summary names it and leaves that to the user.
+
 ## Steps
 
 ### 1. Understand the report
@@ -48,7 +63,7 @@ Read the feature files and find what the spec says about this behaviour.
 
 Tell the user the class and why. For a spec gap, ask the user what the behaviour should be before writing anything.
 
-If a scenario for exactly this case already exists, do not add another: skip step 3 and dispatch in step 4 with `Implement: none` and that ID under `Changed`. If the agent of the platform where the bug was seen reports that the scenario does not reproduce it, come back to step 3 and write a scenario that does.
+If a scenario for exactly this case already exists, do not add another: skip step 3, put the work on its branch as **Working branch** says, with that scenario's number, and dispatch in step 4 with `Implement: none` and that ID under `Changed`. If the agent of the platform where the bug was seen reports that the scenario does not reproduce it, come back to step 3 and write a scenario that does.
 
 ### 3. Regression scenario
 
@@ -70,7 +85,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 
 Exit code 1 is expected here, because the new scenario has no test yet. Exit code 2 means the spec text must be corrected, for example a malformed heading or a duplicate ID: correct it and run the check again before asking for approval.
 
-Show the user the diff of `spec/`, ask for approval, then:
+Show the user the diff of `spec/` and ask for approval. After the yes, put the work on its branch as **Working branch** says, then:
 
 ```bash
 git add spec
@@ -122,4 +137,4 @@ Use `test(<platform>): SC-<nnn> <title>` instead of `fix(...)` for a platform wh
 
 ### 7. Summary
 
-Tell the user: the class of the bug, the regression scenario, which platforms were affected and which were not, and the final matrix.
+Tell the user: the class of the bug, the regression scenario, which platforms were affected and which were not, and the final matrix. Name the branch the work is on and say that merging it is theirs to do.

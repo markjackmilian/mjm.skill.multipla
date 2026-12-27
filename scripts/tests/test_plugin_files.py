@@ -79,6 +79,42 @@ class SkillsTest(unittest.TestCase):
         self.assertTrue(sections[0], "feature has no such section")
         self.assertEqual(sections[0], sections[1])
 
+    def working_branch_section(self, name):
+        text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+        match = re.search(r"^## Working branch\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+        self.assertTrue(match, "%s has no Working branch section" % name)
+        return text, match.group(1)
+
+    def test_feature_and_fix_create_one_branch_per_change(self):
+        for name, branch in [("feature", "feature/F-<nnn>-<slug>"), ("fix", "fix/SC-<nnn>-<slug>")]:
+            _, section = self.working_branch_section(name)
+            self.assertIn("git branch --show-current", section, name)
+            self.assertIn("git switch -c " + branch, section, name)
+            self.assertIn("never one branch per platform", section, name)
+
+    def test_feature_and_fix_keep_a_branch_the_user_chose(self):
+        for name in ["feature", "fix"]:
+            _, section = self.working_branch_section(name)
+            self.assertIn("Stay on that branch", section, name)
+
+    def test_feature_and_fix_never_merge_or_push_the_branch(self):
+        for name in ["feature", "fix"]:
+            _, section = self.working_branch_section(name)
+            self.assertIn("Never merge the branch and never push it", section, name)
+
+    def test_every_commit_step_comes_after_the_working_branch(self):
+        for name in ["feature", "fix"]:
+            text, _ = self.working_branch_section(name)
+            self.assertLess(text.index("## Working branch"), text.index("git commit"), name)
+            steps = text[text.index("## Steps"):]
+            first_commit = steps[:steps.index("git commit")]
+            self.assertIn("**Working branch**", first_commit, name)
+
+    def test_agents_never_switch_branch(self):
+        for name in ["ios-swift", "android-kotlin"]:
+            text = (ROOT / "agents" / (name + ".md")).read_text(encoding="utf-8")
+            self.assertIn("never switch branch", text, name)
+
 
 if __name__ == "__main__":
     unittest.main()

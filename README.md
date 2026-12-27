@@ -61,6 +61,8 @@ Four rules hold everything together:
 | `/multipla:fix` | Classify a bug against the spec, add a regression scenario, fix it |
 | `/multipla:status` | Show the matrix and explain every gap |
 
+`feature` and `fix` put each change on its own branch, `feature/F-<nnn>-<slug>` or `fix/SC-<nnn>-<slug>`, when they start from `main` or `master`; on any other branch they stay where you are. The spec, the code of every platform and the report land together on that branch, as separate commits. The skills never merge or push it.
+
 ## Requirements
 
 You need the toolchain only for the platforms you choose.

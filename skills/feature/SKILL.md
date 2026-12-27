@@ -28,6 +28,21 @@ Read what the check printed and act on each kind of problem. Dispatches use the 
 | A test without a scenario | Dispatch that platform's agent with the scenario ID under `Removed`, or the test's name when it carries no ID. If the user wants the behaviour that test describes, it needs a scenario first, through `/multipla:feature`. |
 | Exit code 2 and no matrix | The repository itself is broken. Show the message and stop. |
 
+## Working branch
+
+A change lands on one branch: the spec, every platform's code and the report together, never one branch per platform. Before the first commit of the change, run `git branch --show-current`:
+
+- It prints `main` or `master` (or the repository's default branch, when that has another name), or nothing: create the branch and switch to it.
+
+  ```bash
+  git switch -c feature/F-<nnn>-<slug>
+  ```
+
+  Take the number and the slug from the feature file. For a change to an existing feature add a few words on the change, as in `feature/F-002-delete-item`. For a brand-only change use `feature/brand-<summary>`. If the name is taken, ask the user whether to continue on that branch or to pick another name.
+- It prints any other name: the user already chose where to work. Stay on that branch.
+
+Every later commit of the change goes on the same branch. The realignment commits of step 1 are not part of the change: they stay on the branch you started from. Never merge the branch and never push it: the summary names it and leaves that to the user.
+
 ## Steps
 
 ### 1. Starting point
@@ -84,7 +99,7 @@ Exit code 1 is expected here, because the new scenarios have no tests yet; 0 is 
 
 ### 4. Approval
 
-Show the user the diff of `spec/` and ask for explicit approval. This is the only confirmation that is always required. After the yes:
+Show the user the diff of `spec/` and ask for explicit approval. This is the only confirmation that is always required. After the yes, put the work on its branch as **Working branch** says, then:
 
 ```bash
 git add spec
@@ -137,4 +152,4 @@ When only the brand changed, use `feat(<platform>): brand <summary>` for the pla
 
 ### 8. Summary
 
-Tell the user: the scenarios added or changed, the brand change if there was one, the final matrix, the spec questions that came up and how they were settled, and anything that needed a manual decision.
+Tell the user: the scenarios added or changed, the brand change if there was one, the final matrix, the spec questions that came up and how they were settled, and anything that needed a manual decision. Name the branch the work is on and say that merging it is theirs to do.
