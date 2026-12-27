@@ -15,14 +15,28 @@ Add or change behaviour, or the brand, by editing the functional spec. The platf
 4. **Done means aligned.** The traceability check must exit with 0.
 5. Never edit a test or app code yourself to make the matrix green. Platform code belongs to the platform agents.
 
+## Platforms and languages
+
+Run this before anything else, and again whenever you need a platform's agent, test command or logs:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/platforms.py" active .
+```
+
+It lists the active platforms of this repository, each with its key, whether it has a pack, its agent, its test command and its logs, and then the two languages. The folder of a platform has the name of its key. Never assume which platforms a repository has: one has a single platform, another has several from different families. Handle every platform the same way, with or without a pack: only the agent differs.
+
+If it exits with 2 there is nothing to work on: show the message and stop. When the message says that `multipla.json` was not found, this is not a multipla repository: suggest `/multipla:init`.
+
+Talk to the user in the language `conversation_language` names; when it is not set, use the language the user writes in. Whatever is written in `spec/` is in the language `spec_language` names. The two can differ.
+
 ## When the check is not green
 
 Read what the check printed and act on each kind of problem. Dispatches use the brief of the dispatch step, and every agent's report is handled as in the **Handle the reports** step before you run the check again. The labels follow `spec_language`; in Italian they are `manca`, `fallisce`, `non eseguito` and `Test senza scenario`.
 
 | What the check shows | What to do |
 |---|---|
-| `not run` | Test results are not committed, so a fresh checkout shows this. Run that platform's `run-tests.sh` in the background and wait for it to finish; a foreground command is cut off after 10 minutes. |
-| Still `not run` after that run | The build failed or the test was skipped. Read the script's own output first, then `ios/build/xcodebuild.log` or `android/build/gradle-test.log` (`android/build/emulator.log` when the emulator did not start). If the app or test code does not build, or a test is skipped, dispatch that platform's agent with the IDs under `Changed`. If the toolchain failed (no simulator, no emulator, XcodeGen or Gradle setup), show the user the failure and stop until it is resolved. |
+| `not run` | Test results are not committed, so a fresh checkout shows this. Run that platform's test command in the background and wait for it to finish; a foreground command is cut off after 10 minutes. |
+| Still `not run` after that run | The build failed or the test was skipped. Read the command's own output first, then that platform's logs. If the app or test code does not build, or a test is skipped, dispatch that platform's agent with the IDs under `Changed`. If the toolchain failed (a device that does not start, a build tool that is not set up), show the user the failure and stop until it is resolved. |
 | `missing` | Dispatch that platform's agent with the ID under `Implement`. |
 | `fail` | Dispatch that platform's agent with the ID under `Changed`. |
 | A test without a scenario | Dispatch that platform's agent with the scenario ID under `Removed`, or the test's name when it carries no ID. If the user wants the behaviour that test describes, it needs a scenario first, through `/multipla:feature`. |
@@ -47,13 +61,13 @@ Every later commit of the change goes on the same branch. The realignment commit
 
 ### 1. Starting point
 
-Check that `multipla.json` exists; if not, suggest `/multipla:init`. Then run:
+List the platforms as **Platforms and languages** says. Then run:
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 ```
 
-If the exit code is not 0, show the output and offer to realign the repository first, following **When the check is not green**. Commit that work as in step 7, with the message `fix(<platform>): realign with the spec`, then come back to step 2 for what the user asked. Start a new feature on a repository that is not aligned only if the user chooses to.
+If the exit code is not 0, show the output and offer to realign the repository first, following **When the check is not green**. Commit that work as in step 7, with the message `fix(<platform key>): realign with the spec`, then come back to step 2 for what the user asked. Start a new feature on a repository that is not aligned only if the user chooses to.
 
 ### 2. Functional dialogue
 
@@ -62,7 +76,7 @@ When only the brand changes, agree on the new token values and go to step 3; no 
 Read `spec/product.md` and the existing files in `spec/features/`. Talk about behaviour only: no frameworks, no layouts, no platform names. Ask one question at a time until you can write:
 
 - **Rules**: the business rules, one per line.
-- **Screens**: for each screen its content and its actions. Give every element a scenario touches or reads an identifier in backticks, such as `items.add`. Reuse existing identifiers for existing elements.
+- **Screens**: for each screen its content and its actions. Say what a screen holds and offers, not how it is arranged: each platform arranges it the way its users expect. Give every element a scenario touches or reads an identifier in backticks, such as `items.add`. Reuse existing identifiers for existing elements.
 - **Scenarios**: one per behaviour, each with starting data, steps and expected result.
 
 Write section titles and scenario keywords in the language set by `spec_language`, as the existing feature files do.
@@ -79,12 +93,13 @@ Write section titles and scenario keywords in the language set by `spec_language
   ```
 
 - Scenario headings have the form `### SC-<nnn> <title>`.
-- A scenario that exists on one platform only (for example a system gesture the other platform does not have) carries the line `- Platforms: android` or `- Platforms: ios` (`- Piattaforme: ...` in an Italian spec). Use it only then.
+- A scenario that exists on some platforms only (for example a system gesture the others do not have) carries the line `- Platforms: <platform key>, <platform key>`, with the keys of the platforms it applies to (`- Piattaforme: ...` in an Italian spec; in any other language keep the word `Platforms`). Use it only then.
 
 Check every scenario before showing it:
 
 - It starts from a clean app and states its starting data.
 - It names elements only through backticked identifiers.
+- It says what the user does, and to which element, in words that hold on every platform: "choose", "enter", "open". It does not say "tap", "click" or "swipe": a gesture belongs to one kind of device, and the product may reach another kind later.
 - It uses concrete test data ("Milk"), not descriptions ("a product").
 - It verifies one behaviour.
 - Every rule is covered by at least one scenario.
@@ -110,10 +125,11 @@ When only the brand changed, use the message `spec: brand <summary>`.
 
 ### 5. Dispatch the platform agents
 
-Start one agent per active platform, all in the same message so they run in parallel: `multipla:ios-swift` for `ios`, `multipla:android-kotlin` for `android`. Give each this brief and nothing else:
+Start one agent per active platform, all in the same message so they run in parallel. The platform list names the agent of each platform. Give each this brief and nothing else:
 
 ```
 Repository: <absolute path>
+Platform: <platform key>
 Implement: <new scenario IDs that apply to this platform, or "none">
 Changed: <IDs whose text changed, or whose test fails or cannot run, or "none">
 Removed: <IDs deleted from the spec or that no longer apply to this platform, or names of tests without a scenario, or "none">
@@ -123,7 +139,7 @@ Read: spec/features/<file>, spec/product.md, spec/brand/tokens.json
 
 Include the `Brand: changed` line only when this change edited `spec/brand/tokens.json`, and then dispatch every active platform, even when its three lists are all `none`. For a brand-only change, leave the feature file out of `Read`. Without a brand change, leave out a platform when all three lists would be `none` for it.
 
-When the change restricts an existing scenario to one platform with a `Platforms:` line, put its ID under `Removed` in the brief of the platform it no longer applies to, so that agent deletes its test.
+When the change restricts an existing scenario to some platforms with a `Platforms:` line, put its ID under `Removed` in the brief of every platform it no longer applies to, so that agent deletes its test.
 
 ### 6. Handle the reports
 
@@ -132,6 +148,7 @@ Wait until every dispatched agent has reported. Collect all questions, settle th
 - **Spec questions.** Put each question to the user, write the answer into the spec, commit it as `spec: clarify SC-<nnn>`, and dispatch again every platform that scenario applies to, with the ID under `Changed`. Do this even for platforms that did not ask: they may have guessed differently.
 - **Stopped.** Show the user the scenario, what the agent tried and the failure. Decide together: clarify the spec and dispatch again with the ID under `Changed`; or take the scenario out of the spec for now, commit that as `spec: postpone SC-<nnn>`, and dispatch every platform it applied to with the ID under `Removed`; or stop here, leaving the work uncommitted and the matrix red. If the scenario existed before this change, do not take it out: restore its previous text instead, commit that as `spec: restore SC-<nnn>`, and dispatch with the ID under `Changed`.
 - **Toolchain failure** (a `toolchain:` line under `Stopped`). Show the user the failure and wait until it is resolved, then dispatch that platform again with the same brief.
+- **Contract note** (a `contract:` line under `Notes`, from a platform without a pack). The agent could not keep a value of its contract and built with the one it reports. Write that value in `multipla.json` yourself, show the user the change and commit it as `chore: contract of <platform key>`.
 - **All done.** Go to the next step.
 
 ### 7. Check and commit
@@ -140,15 +157,14 @@ Wait until every dispatched agent has reported. Collect all questions, settle th
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 ```
 
-If the exit code is not 0, follow **When the check is not green**. When it is 0, commit each platform separately, then the report. Skip a commit whose folder has no changes:
+If the exit code is not 0, follow **When the check is not green**. When it is 0, commit each active platform separately, with the first command once per platform, then the report. Skip a commit whose folder has no changes:
 
 ```bash
-git add ios && git commit -m "feat(ios): F-<nnn> <title>"
-git add android && git commit -m "feat(android): F-<nnn> <title>"
+git add <platform key> && git commit -m "feat(<platform key>): F-<nnn> <title>"
 git add trace && git commit -m "chore: update traceability report"
 ```
 
-When only the brand changed, use `feat(<platform>): brand <summary>` for the platforms.
+When only the brand changed, use `feat(<platform key>): brand <summary>` for the platforms.
 
 ### 8. Summary
 

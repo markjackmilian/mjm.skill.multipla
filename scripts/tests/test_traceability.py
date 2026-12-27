@@ -306,7 +306,7 @@ class ReadResultsTest(RepoCase):
             }
         )
         self.assertEqual(
-            t.read_xcresult_json(self.repo),
+            t.read_results(self.repo, t.PLATFORMS["ios"]),
             {
                 "test_SC001_appLaunches": t.PASS,
                 "test_SC002_addItem": t.FAIL,
@@ -319,28 +319,28 @@ class ReadResultsTest(RepoCase):
             {"sc001_appLaunches": "pass", "sc002_addItem": "fail", "sc003_other": "skip"}
         )
         self.assertEqual(
-            t.read_junit_xml(self.repo),
+            t.read_results(self.repo, t.PLATFORMS["android"]),
             {"sc001_appLaunches": t.PASS, "sc002_addItem": t.FAIL, "sc003_other": t.NOT_RUN},
         )
 
     def test_missing_results_are_empty(self):
-        self.assertEqual(t.read_xcresult_json(self.repo), {})
-        self.assertEqual(t.read_junit_xml(self.repo), {})
+        self.assertEqual(t.read_results(self.repo, t.PLATFORMS["ios"]), {})
+        self.assertEqual(t.read_results(self.repo, t.PLATFORMS["android"]), {})
 
     def test_failure_wins_when_a_test_name_repeats(self):
         self.android_results({"sc001_appLaunches": "pass"}, file="TEST-a.xml")
         self.android_results({"sc001_appLaunches": "fail"}, file="TEST-b.xml")
-        self.assertEqual(t.read_junit_xml(self.repo), {"sc001_appLaunches": t.FAIL})
+        self.assertEqual(t.read_results(self.repo, t.PLATFORMS["android"]), {"sc001_appLaunches": t.FAIL})
 
     def test_broken_result_file_is_an_error(self):
         write(self.repo / "ios" / "build" / "test-results.json", "{not json")
         with self.assertRaises(t.TraceError):
-            t.read_xcresult_json(self.repo)
+            t.read_results(self.repo, t.PLATFORMS["ios"])
 
     def test_result_file_with_wrong_shape_is_an_error(self):
         write(self.repo / "ios" / "build" / "test-results.json", "[]")
         with self.assertRaises(t.TraceError):
-            t.read_xcresult_json(self.repo)
+            t.read_results(self.repo, t.PLATFORMS["ios"])
 
 
 class MatrixTest(RepoCase):
@@ -415,6 +415,13 @@ class MatrixTest(RepoCase):
             t.build_matrix(self.repo)
         self.assertIn("windows", str(raised.exception))
 
+    def test_a_platform_without_pack_or_contract_is_an_error(self):
+        self.green_repo()
+        self.config(platforms={"ios": CONFIG["platforms"]["ios"], "macos": {}})
+        with self.assertRaises(t.TraceError) as raised:
+            t.build_matrix(self.repo)
+        self.assertIn("no pack", str(raised.exception))
+
     def test_restriction_to_unknown_platform_is_an_error(self):
         self.green_repo()
         self.feature("### SC-007 Rotazione\n- Piattaforme: andriod\n", name="F-002-rotazione.md")
@@ -429,6 +436,149 @@ class MatrixTest(RepoCase):
         with self.assertRaises(t.TraceError) as raised:
             t.build_matrix(self.repo)
         self.assertIn("SC-007", str(raised.exception))
+
+
+WINDOWS = {
+    "label": "Windows",
+    "built_with": "C#, WinUI 3",
+    "contract": {
+        "tests": "windows/Tests/**/*.cs",
+        "test_name": "public\\s+void\\s+(\\w+)\\s*\\(",
+        "results": "windows/build/results",
+        "results_format": "junit",
+        "logs": ["windows/build/test.log"],
+    },
+}
+
+WINDOWS_TESTS = """namespace Spesa.Tests;
+
+public class ListTests
+{
+    [Fact]
+    public void Sc001_AppLaunches() { }
+
+    [Fact]
+    public void Sc002_AddItem() { }
+
+    private void Helper() { }
+}
+"""
+
+
+class OwnContractTest(RepoCase):
+    """A platform without a pack is a column like any other."""
+
+    def setUp(self):
+        super().setUp()
+        self.green_repo()
+        self.config(platforms=dict(CONFIG["platforms"], windows=WINDOWS))
+
+    def windows_tests(self, text=WINDOWS_TESTS):
+        write(self.repo / "windows" / "Tests" / "ListTests.cs", text)
+
+    def windows_results(self, outcomes):
+        """outcomes: reported test name -> "pass" | "fail"."""
+        inner = {"pass": "", "fail": "<failure>boom</failure>"}
+        body = "".join(
+            '<testcase name="%s">%s</testcase>' % (name, inner[result])
+            for name, result in outcomes.items()
+        )
+        write(
+            self.repo / "windows" / "build" / "results" / "TEST-windows.xml",
+            '<?xml version="1.0"?><testsuite name="x">%s</testsuite>' % body,
+        )
+
+    def column(self):
+        matrix = t.build_matrix(self.repo)
+        self.assertEqual([p.key for p in matrix.platforms], ["ios", "android", "windows"])
+        return {scenario.id: cells["windows"] for scenario, cells in matrix.rows}, matrix
+
+    def test_without_tests_every_scenario_is_missing(self):
+        cells, matrix = self.column()
+        self.assertEqual(cells, {"SC-001": t.MISSING, "SC-002": t.MISSING})
+        self.assertFalse(matrix.ok)
+
+    def test_tests_without_results_are_not_run(self):
+        self.windows_tests()
+        cells, _ = self.column()
+        self.assertEqual(cells, {"SC-001": t.NOT_RUN, "SC-002": t.NOT_RUN})
+
+    def test_green_when_the_results_use_the_names_of_the_tests(self):
+        self.windows_tests()
+        self.windows_results({"Sc001_AppLaunches": "pass", "Sc002_AddItem": "pass"})
+        cells, matrix = self.column()
+        self.assertEqual(cells, {"SC-001": t.PASS, "SC-002": t.PASS})
+        self.assertTrue(matrix.ok)
+
+    def test_results_may_put_the_class_in_front_of_the_name(self):
+        self.windows_tests()
+        self.windows_results(
+            {
+                "Spesa.Tests.ListTests.Sc001_AppLaunches": "pass",
+                "Spesa.Tests.ListTests.Sc002_AddItem": "fail",
+            }
+        )
+        cells, _ = self.column()
+        self.assertEqual(cells, {"SC-001": t.PASS, "SC-002": t.FAIL})
+
+    def test_a_longer_name_is_not_the_same_test(self):
+        self.windows_tests()
+        self.windows_results({"Sc001_AppLaunchesTwice": "pass", "Sc002_AddItem": "pass"})
+        cells, _ = self.column()
+        self.assertEqual(cells["SC-001"], t.NOT_RUN)
+
+    def test_a_test_found_by_the_pattern_without_a_scenario_is_an_orphan(self):
+        self.windows_tests(WINDOWS_TESTS.replace("private void Helper", "public void Helper"))
+        _, matrix = self.column()
+        self.assertEqual(matrix.orphans["windows"], ["Helper"])
+
+    def test_a_scenario_can_be_restricted_to_it(self):
+        self.feature("### SC-007 Finestre\n- Piattaforme: windows\n", name="F-002-finestre.md")
+        matrix = t.build_matrix(self.repo)
+        cells = {scenario.id: cells for scenario, cells in matrix.rows}["SC-007"]
+        self.assertEqual(
+            cells, {"ios": t.NOT_APPLICABLE, "android": t.NOT_APPLICABLE, "windows": t.MISSING}
+        )
+
+    def test_the_name_is_the_group_that_matched(self):
+        pattern = "test\\((?:'([^']+)'|\"([^\"]+)\")"
+        contract = dict(WINDOWS["contract"], tests="windows/tests/*.ts", test_name=pattern)
+        self.config(platforms={"windows": dict(WINDOWS, contract=contract)})
+        write(self.repo / "windows" / "tests" / "list.spec.ts",
+              "test('SC-001 launches', () => {});\ntest(\"SC-002 adds\", () => {});\n")
+        platform = t.active_platforms(t.load_config(self.repo))[0]
+        self.assertEqual(
+            t.find_tests(self.repo, platform),
+            {"SC-001 launches": "SC-001", "SC-002 adds": "SC-002"},
+        )
+
+    def test_the_id_may_follow_a_lowercase_word(self):
+        for name, expected in [
+            ("testSC001Launch", "SC-001"), ("TestSC001Launch", "SC-001"),
+            ("Sc001_Launch", "SC-001"), ("test_sc_001_launch", "SC-001"),
+            ("desc001_isNotAnId", None), ("DESC001", None), ("miscSc001", None),
+        ]:
+            with self.subTest(name=name):
+                match = t.TEST_SCENARIO_ID.search(name)
+                self.assertEqual("SC-" + match.group(1) if match else None, expected)
+
+    def test_the_name_of_a_test_may_be_a_sentence_with_the_id(self):
+        contract = dict(
+            WINDOWS["contract"], tests="windows/tests/*.ts", test_name="test\\('([^']+)'"
+        )
+        self.config(platforms={"windows": dict(WINDOWS, contract=contract)})
+        write(self.repo / "windows" / "tests" / "list.spec.ts",
+              "test('SC-001 the app launches', async () => {});\n"
+              "// test('SC-002 add an item', async () => {});\n"
+              "test('SC-002 add an item', async () => {});\n")
+        self.windows_results(
+            {"list.spec.ts \u203a SC-001 the app launches": "pass", "SC-002 add an item": "pass"}
+        )
+        matrix = t.build_matrix(self.repo)
+        self.assertEqual(
+            {scenario.id: cells["windows"] for scenario, cells in matrix.rows},
+            {"SC-001": t.PASS, "SC-002": t.PASS},
+        )
 
 
 class CliCase(RepoCase):
@@ -597,7 +747,7 @@ class RealResultsTest(RepoCase):
     def test_real_xcresult_sample(self):
         sample = (FIXTURES / "xcresult-smoke.json").read_text(encoding="utf-8")
         write(self.repo / "ios" / "build" / "test-results.json", sample)
-        self.assertEqual(t.read_xcresult_json(self.repo), {"test_SC001_appLaunches": t.PASS})
+        self.assertEqual(t.read_results(self.repo, t.PLATFORMS["ios"]), {"test_SC001_appLaunches": t.PASS})
 
     def test_real_junit_sample(self):
         sample = (FIXTURES / "junit-smoke.xml").read_text(encoding="utf-8")
@@ -606,7 +756,7 @@ class RealResultsTest(RepoCase):
             / "connected" / "debug" / "TEST-real.xml",
             sample,
         )
-        self.assertEqual(t.read_junit_xml(self.repo), {"sc001_appLaunches": t.PASS})
+        self.assertEqual(t.read_results(self.repo, t.PLATFORMS["android"]), {"sc001_appLaunches": t.PASS})
 
 
 if __name__ == "__main__":

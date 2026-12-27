@@ -1,8 +1,13 @@
 from __future__ import annotations
 
 import re
+import sys
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import platforms as p  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.S)
@@ -22,10 +27,17 @@ def frontmatter(path):
 
 class AgentsTest(unittest.TestCase):
     AGENTS = {"ios-swift": "android/", "android-kotlin": "ios/"}
-    REPORT_HEADINGS = {"ios-swift": "## iOS report", "android-kotlin": "## Android report"}
+    REPORT_HEADINGS = {
+        "ios-swift": "## iOS report",
+        "android-kotlin": "## Android report",
+        "platform": "## <platform key> report",
+    }
+
+    def agent(self, name):
+        return (ROOT / "agents" / (name + ".md")).read_text(encoding="utf-8")
 
     def test_frontmatter(self):
-        for name in self.AGENTS:
+        for name in self.REPORT_HEADINGS:
             fields = frontmatter(ROOT / "agents" / (name + ".md"))
             self.assertEqual(fields["name"], name)
             self.assertTrue(fields["description"], name)
@@ -38,8 +50,48 @@ class AgentsTest(unittest.TestCase):
             text = (ROOT / "agents" / (name + ".md")).read_text(encoding="utf-8")
             self.assertIn("Never open `%s`" % forbidden, text, name)
 
+    def test_the_general_agent_stays_out_of_every_other_platform(self):
+        text = self.agent("platform")
+        self.assertIn("Read only `multipla.json`, `spec/**` and your own folder.", text)
+        self.assertIn("Write only inside your own folder.", text)
+        self.assertIn("Never open the folder of another platform", text)
+        self.assertIn("Never edit `spec/`, `trace/` or `multipla.json`.", text)
+
+    def test_the_general_agent_installs_nothing_and_stops_only_what_it_started(self):
+        text = self.agent("platform")
+        self.assertIn("Install nothing on the machine.", text)
+        self.assertIn("Stop only what you started.", text)
+
+    def test_the_general_agent_builds_to_the_contract(self):
+        text = self.agent("platform")
+        for field in p.CONTRACT_FIELDS:
+            self.assertIn("- `%s`:" % field, text, field)
+        self.assertIn("Build the project to the contract, not the contract to the project.", text)
+        self.assertIn("`Bootstrap: yes`", text)
+
+    def test_every_agent_is_told_its_platform_in_the_brief(self):
+        for name in self.REPORT_HEADINGS:
+            self.assertIn("- `Platform`:", self.agent(name), name)
+
+    def test_the_work_cycle_is_the_same_for_every_agent(self):
+        """A pack changes how a platform is built, never how a scenario is handled."""
+        sentences = [
+            "Look for ambiguity before writing code.",
+            "do not choose. Record a spec question, skip that scenario",
+            "For each scenario write the UI test first.",
+            "Write the smallest amount of app code that makes the test pass.",
+            "Follow the scenario literally: its starting data, its steps in order,"
+            " its expected result.",
+            "Never weaken or remove an assertion to get a pass.",
+            "After three failed attempts on the same scenario, stop working on it.",
+            "Report failures as they are; never describe a failing scenario as done.",
+        ]
+        for name in self.REPORT_HEADINGS:
+            for sentence in sentences:
+                self.assertIn(sentence, self.agent(name), "%s: %s" % (name, sentence))
+
     def test_each_agent_defines_the_report_format(self):
-        for name in self.AGENTS:
+        for name in self.REPORT_HEADINGS:
             text = (ROOT / "agents" / (name + ".md")).read_text(encoding="utf-8")
             self.assertIn("\n%s\n" % self.REPORT_HEADINGS[name], text, name)
             for label in ["- Scenarios:", "- Tests:", "- Spec questions:", "- Stopped:", "- Notes:"]:
@@ -58,7 +110,7 @@ class SkillsTest(unittest.TestCase):
     def test_scripts_are_called_through_the_plugin_root(self):
         for name in self.SKILLS:
             text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
-            for script in re.findall(r"\S*(?:traceability|scaffold)\.py", text):
+            for script in re.findall(r"\S*(?:traceability|scaffold|platforms)\.py", text):
                 self.assertEqual(
                     script.lstrip('"'),
                     "${CLAUDE_PLUGIN_ROOT}/scripts/" + script.rsplit("/", 1)[-1],
@@ -78,6 +130,137 @@ class SkillsTest(unittest.TestCase):
             sections.append(match.group(1).strip() if match else "")
         self.assertTrue(sections[0], "feature has no such section")
         self.assertEqual(sections[0], sections[1])
+
+    def skill(self, name):
+        return (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+
+    def test_no_skill_names_a_platform(self):
+        """Platforms come from the catalog, so adding one changes no skill."""
+        words = [platform.key for platform in p.CATALOG] + [platform.agent for platform in p.CATALOG]
+        named = re.compile(r"(?<![\w-])(?:%s)(?![\w-])" % "|".join(map(re.escape, words)))
+        tools = re.compile(r"xcodebuild|xcodegen|simctl|gradle|swift|kotlin", re.I)
+        for name in self.SKILLS:
+            text = self.skill(name)
+            self.assertEqual(named.findall(text), [], name)
+            self.assertEqual(tools.findall(text), [], name)
+
+    def platforms_and_languages_section(self, name):
+        match = re.search(
+            r"^## Platforms and languages\n(.*?)(?=^## |\Z)", self.skill(name), re.S | re.M
+        )
+        self.assertTrue(match, "%s has no Platforms and languages section" % name)
+        return match.group(1).strip()
+
+    def test_feature_fix_and_status_share_the_platforms_and_languages_section(self):
+        sections = [self.platforms_and_languages_section(name) for name in ["feature", "fix", "status"]]
+        self.assertEqual(sections[0], sections[1])
+        self.assertEqual(sections[0], sections[2])
+
+    def test_feature_fix_and_status_ask_the_catalog_for_the_active_platforms(self):
+        section = self.platforms_and_languages_section("feature")
+        self.assertIn('python3 "${CLAUDE_PLUGIN_ROOT}/scripts/platforms.py" active .', section)
+        self.assertIn("Never assume which platforms a repository has", section)
+
+    def test_feature_fix_and_status_talk_in_the_conversation_language(self):
+        section = self.platforms_and_languages_section("feature")
+        self.assertIn("Talk to the user in the language `conversation_language` names", section)
+        self.assertIn("is in the language `spec_language` names", section)
+
+    def test_scenarios_are_written_in_words_that_hold_on_every_platform(self):
+        for name in ["feature", "fix"]:
+            self.assertIn("in words that hold on every platform", self.skill(name), name)
+
+    def test_init_asks_the_languages_then_the_product_then_proposes(self):
+        text = self.skill("init")
+        steps = [
+            "### 1. Target folder", "### 2. Languages", "### 3. Discovery", "### 4. Proposal",
+            "### 5. Settings", "### 6. Toolchain check", "### 7. Configuration", "### 8. Scaffold",
+            "### 9. Bootstrap", "### 10. Prove the chain",
+        ]
+        positions = [text.find(step) for step in steps]
+        self.assertNotIn(-1, positions)
+        self.assertEqual(positions, sorted(positions))
+
+    def test_init_asks_two_languages_and_saves_both(self):
+        text = self.skill("init")
+        self.assertIn("**Conversation language.**", text)
+        self.assertIn("**Spec language.**", text)
+        self.assertIn('"conversation_language": "<code>"', text)
+        self.assertIn('"spec_language": "<code>"', text)
+
+    def test_init_reads_the_catalog(self):
+        self.assertIn(
+            'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/platforms.py" catalog', self.skill("init")
+        )
+
+    def test_init_understands_before_it_proposes(self):
+        text = self.skill("init")
+        self.assertIn("Offer no platform before the user has confirmed the discovery", text)
+        self.assertIn("Propose two or three setups", text)
+
+    def test_init_says_what_a_platform_without_a_pack_costs(self):
+        text = self.skill("init")
+        self.assertIn("each with whether it has a pack", text)
+        self.assertIn("its project is generated now and proven only by the launch scenario", text)
+
+    def test_init_stops_when_nothing_can_be_built_here(self):
+        self.assertIn("Create nothing", self.skill("init"))
+
+    def test_init_bootstraps_the_platforms_without_a_pack(self):
+        text = self.skill("init")
+        self.assertIn("`to bootstrap:`", text)
+        self.assertIn("Bootstrap: yes", text)
+        self.assertIn("Never write the code of a platform yourself", text)
+
+    def test_init_bootstraps_from_the_platform_list_not_from_memory(self):
+        text = self.skill("init")
+        step = text[text.index("### 9. Bootstrap"):text.index("### 10. Prove the chain")]
+        self.assertIn("every platform whose **Pack** column says `no`", step)
+        self.assertIn("Do not run the scaffold again", step)
+
+    def test_a_contract_value_that_cannot_be_kept_is_corrected_by_the_orchestrator(self):
+        self.assertIn(
+            "on a line that starts with `contract:`",
+            (ROOT / "agents" / "platform.md").read_text(encoding="utf-8"),
+        )
+        for name in ["init", "feature", "fix"]:
+            text = self.skill(name)
+            self.assertIn("a `contract:` line under `Notes`", text, name)
+            self.assertIn("in `multipla.json` yourself", text, name)
+
+    def test_the_bootstrap_can_be_repeated(self):
+        text = (ROOT / "agents" / "platform.md").read_text(encoding="utf-8")
+        self.assertIn("complete it instead of starting over", text)
+
+    def test_the_brief_names_the_platform(self):
+        for name in ["init", "feature", "fix"]:
+            self.assertIn("\nPlatform: <platform key>\n", self.skill(name), name)
+
+    def test_init_checks_python_before_it_runs_a_script(self):
+        text = self.skill("init")
+        self.assertLess(text.index("python3 --version"), text.index("scripts/platforms.py"))
+
+    def test_init_keeps_the_answers_of_an_interrupted_run(self):
+        text = self.skill("init")
+        self.assertIn("write what has been decided so far in `multipla-init.md`", text)
+        target = text[text.index("### 1. Target folder"):text.index("### 2. Languages")]
+        self.assertIn("`multipla-init.md`", target)
+        self.assertIn("rm -f multipla-init.md", text)
+        for line in re.findall(r"^git add .*$", text, re.M):
+            self.assertNotIn("multipla-init.md", line)
+
+    def test_init_chooses_only_platforms_this_machine_can_build(self):
+        text = self.skill("init")
+        self.assertIn("The chosen platforms are always ones this machine can build and test", text)
+
+    def test_init_proposes_only_what_this_machine_can_build(self):
+        self.assertIn("**Builds on**", self.skill("init"))
+
+    def test_init_has_no_fixed_product_type(self):
+        self.assertNotIn('"product"', self.skill("init"))
+
+    def test_init_translates_a_spec_without_a_template(self):
+        self.assertIn("`spec template:`", self.skill("init"))
 
     def working_branch_section(self, name):
         text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
@@ -111,7 +294,7 @@ class SkillsTest(unittest.TestCase):
             self.assertIn("**Working branch**", first_commit, name)
 
     def test_agents_never_switch_branch(self):
-        for name in ["ios-swift", "android-kotlin"]:
+        for name in ["ios-swift", "android-kotlin", "platform"]:
             text = (ROOT / "agents" / (name + ".md")).read_text(encoding="utf-8")
             self.assertIn("never switch branch", text, name)
 

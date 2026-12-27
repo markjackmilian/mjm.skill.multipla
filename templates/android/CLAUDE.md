@@ -15,6 +15,6 @@ is built.
   `sc002_addItem`, annotated with `@Test`.
 - Every identifier written in backticks in the spec is a `Modifier.testTag`.
 - Every test starts from an app with no data.
-- Do not read `../ios/`.
+- Do not read the folder of any other platform.
 
 Add project-specific decisions below this line.

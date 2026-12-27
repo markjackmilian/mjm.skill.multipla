@@ -1,15 +1,22 @@
 ---
 name: init
-description: Use when starting a new multipla app repository. Asks the product type and the platforms, checks the native toolchains, scaffolds the functional spec and one native project per platform, and proves the build and test chain with a single launch scenario.
+description: Use when starting a new multipla app repository. Asks which language to talk in and which language to write the spec in, finds out what the product is and who uses it, proposes the platforms that fit, with or without a ready pack, checks their native toolchains, scaffolds the functional spec and one native project per platform, and proves the build and test chain with a single launch scenario.
 ---
 
 # multipla: init
 
 Create an app repository where the functional spec is the only thing the platforms share. Each platform gets its own native project; acceptance scenarios with stable IDs keep them aligned.
 
+No platform is given in advance, and none is excluded. The conversation with the user decides which platforms this product needs. For some of them the plugin ships a **pack**: a template, a setup guide and an agent that were proven beforehand. Any other platform can be chosen too: it writes its contract in `multipla.json`, the general agent builds its project, and from then on it is handled like every other.
+
 ## Rules
 
-- Ask one question at a time and propose a default for each.
+- Ask one question at a time. Propose a default wherever one exists; the open questions of the discovery have none.
+- Keep the answers. At the end of each of steps 2 to 5, write what has been decided so far in `multipla-init.md`, in the conversation language: the two languages, the discovery as the user confirmed it, the chosen platforms, the app name and the settings. An init that is interrupted starts again from that file, not from the first question.
+- From step 2 on, talk to the user in the conversation language and write the files of `spec/` in the spec language. Commands, file names and the keys of `multipla.json` stay as they are.
+- Understand first. Offer no platform before the user has confirmed the discovery of step 3.
+- For a platform with a pack, take everything from the catalog and from its setup guide, and do not replace them with what you know. For a platform without a pack, what you know is all there is: say so to the user.
+- Never write the code of a platform yourself. A pack's project comes from its template, any other from the general agent.
 - Install nothing without the user's explicit consent.
 - The scaffold is valid only when the traceability check exits with 0. Do not move on before that.
 
@@ -17,59 +24,115 @@ Create an app repository where the functional spec is the only thing the platfor
 
 ### 1. Target folder
 
-Work in the current directory. If it already contains `multipla.json`, an earlier init may have been interrupted:
+The plugin's scripts need Python 3.9 or later. Run `python3 --version` first; if it is missing or older, say so and stop.
 
-- If none of `spec/`, `ios/` and `android/` exist, show the configuration, confirm it with the user, run the checks of step 3 and resume at step 5.
-- If `spec/` and the folder of every platform in `multipla.json` exist but were never committed (`git log --oneline -- multipla.json` prints no commit), run the checks of step 3 and resume at step 6.
-- If only some of those folders exist and nothing was committed, the scaffold itself was interrupted. Name the folders it left, delete them only with the user's consent, run the checks of step 3 and resume at step 5.
-- Otherwise the repository is already set up: stop and suggest `/multipla:status`.
+Read the catalog. The later steps use it:
 
-If it contains `spec/`, `ios/` or `android/` without `multipla.json`, say the folder is not empty and ask for another one.
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/platforms.py" catalog
+```
 
-### 2. Wizard
+It lists the packs, each with its family, its key, what it is built with and the kind of machine it builds on. It gives the path of the setup guide of each pack, the path of the guide for a platform without a pack, and the languages that have a spec template. In an app repository the folder of a platform has the name of its key.
 
-Ask, in this order:
+Work in the current directory, and look at what it already holds.
 
-1. **Product type.** Only `mobile` is supported. If the user wants desktop or web, say it is not available yet and stop.
-2. **Platforms.** `ios`, `android` or both.
-3. **App name.** It must contain at least one Latin letter and must not start with a digit. It may contain only letters, digits, spaces, hyphens, underscores, dots and straight apostrophes.
-4. **Identifiers.** A reverse-DNS identifier, by default the same for the iOS bundle ID and the Android application ID. Use at least two dot-separated segments, each starting with a letter and containing only letters and digits, so that it is valid on both platforms.
-5. **Minimum OS.** Defaults: iOS `18.0`, Android `minSdk` `26`. iOS must be `17.0` or later, because the app uses SwiftData; Android must be from `21` to `36`.
-6. **Spec language.** The language the functional spec is written in, as a two-letter lowercase code. Spec templates exist for `en` and `it`; other languages start from the English template.
+**It contains `multipla.json`.** An earlier init may have been interrupted. Talk in the conversation language the file names, or in the language the user writes in when it names none. Read the guide of each platform in the file, skip steps 2 to 5, and then:
 
-### 3. Toolchain check
+- If the configuration was committed (`git log --oneline -- multipla.json` prints a commit), the repository is already set up. When `multipla-init.md` is still there, only the product and the brand are left: resume at step 12. Otherwise stop and suggest `/multipla:status`.
+- If `spec/` does not exist and no platform with a pack has a folder, show the configuration, confirm it with the user, run the checks of step 6 and resume at step 8.
+- If `spec/` or the folder of a platform with a pack is missing while another of them exists, the scaffold itself was interrupted. Name the folders it left, delete them only with the user's consent, run the checks of step 6 and resume at step 8.
+- If `spec/` and the folder of every platform with a pack exist, run the checks of step 6 and make sure the spec is in the spec language, as step 8 says. Then resume at step 9 when a platform without a pack has no `CLAUDE.md` in its folder yet, which is the last thing its bootstrap writes, and at step 10 otherwise.
 
-Run the checks for the chosen platforms and show the result as a list.
+**It contains `multipla-init.md` and no `multipla.json`.** An earlier init stopped before the configuration was written. Read the file, tell the user what it holds and ask whether it still stands. Then resume at the first of steps 2 to 6 it has no answer for, reading the guide of each chosen platform if the platforms are already chosen.
 
-- Always: `python3 --version` (3.9 or later).
-- iOS: `xcodebuild -version`, `xcodegen --version`, `xcrun simctl list devices available`. Pick a simulator that runs the chosen minimum iOS or later: prefer the newest plain iPhone and confirm the choice with the user.
-- Android: `"${JAVA_HOME:+$JAVA_HOME/bin/}java" -version`, the folder `${ANDROID_HOME:-$HOME/Library/Android/sdk}/platforms/android-36`, `"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb" version`, and `"${ANDROID_HOME:-$HOME/Library/Android/sdk}/emulator/emulator" -list-avds`. The JDK must be version 17 to 24: the pinned Gradle 8.14 does not run on newer ones. Pick an AVD whose API level is the chosen `minSdk` or higher and confirm the choice with the user.
+**It contains `spec/` and no `multipla.json`.** Say the folder is not empty and ask for another one.
 
-If something is missing, stop and say how to install it (`brew install xcodegen`, Xcode from the App Store, `brew install --cask temurin@21` for the JDK, the SDK platform, the platform-tools and an AVD from Android Studio). Continue only when every check passes.
+### 2. Languages
 
-If the JDK found is not a supported one but another is installed, `JAVA_HOME` must be set in the environment Claude Code starts from: an `export` in one shell call does not reach the later test runs. Tell the user to add, for example, `export JAVA_HOME=$(/usr/libexec/java_home -v 21)` to the shell profile, restart Claude Code and run `/multipla:init` again.
+Ask two questions, the first one in the language the user has been writing in:
 
-The Android build uses Android Build-Tools 35.0.0. If `$ANDROID_HOME/build-tools/35.0.0` is missing, Gradle downloads it into the SDK during the first build: tell the user before running the tests and go on only with their consent.
+1. **Conversation language.** The language you and the user talk in, here and in every later `/multipla` command. Default: the language the user is writing in.
+2. **Spec language.** The language the files in `spec/` are written in. Default: the conversation language. Say that the two can differ: the spec is what everyone who works on the product reads, now and later, so a team may talk in one language and keep the spec in another. A language without a spec template starts from the English one, and step 8 translates it.
 
-### 4. Configuration
+Record each as a two-letter lowercase code, such as `en` or `it`. Switch to the conversation language as soon as it is chosen.
+
+### 3. Discovery
+
+Find out what the user wants to build before any platform is mentioned. Ask open questions in plain words, one at a time, and skip what the user has already told you. Use no technology names. You need to know:
+
+- **The product.** What it is, in a sentence or two, and which problem it solves.
+- **The people.** Who uses it: the public, the customers of a business, or the people inside one organisation.
+- **The moment.** Where they are when they use it: on the move and for a short time, seated and for a long time, or both.
+- **The work.** What they do most: look something up, capture something quickly, write or edit a lot, keep many things in view at once.
+- **The devices.** What these people already have in their hands and on their desks, and whether one kind of device must be covered from the first release.
+- **The device's part.** What the product needs from the device, for example the camera, notifications, the position, files, a keyboard, several windows, or working without a connection.
+
+Stop asking when you can say which kinds of device fit and why. Then tell the user in a few lines what you understood, and ask them to confirm or correct it. Go on only after they confirm.
+
+### 4. Proposal
+
+Propose two or three setups, the one you recommend first. A setup is a set of platforms: one platform, a whole family such as mobile or desktop, or more than one family. Build the setups from what the discovery said, not from the list of packs. For each setup say:
+
+- its platforms, each with whether it has a pack;
+- why it fits, in the words the user used in the discovery;
+- what it costs: every platform adds a toolchain to install, minutes to every test run and one more agent to every change;
+- what it leaves out, and which of the people from the discovery that affects.
+
+Say what the difference between the two kinds of platform means, once and in plain words:
+
+- **With a pack**, the project comes from a template that was proven beforehand, and the conventions of the platform are already written.
+- **Without a pack**, the platform gets the same spec, the same scenarios and the same matrix, but its project is generated now and proven only by the launch scenario. The first green can take more attempts, and the code grows more idiomatic as the platform's conventions grow.
+
+A platform can be chosen only if this machine can build and test it. For a pack, the catalog's **Builds on** column says which kind of machine that is. For a platform without a pack, judge it yourself and say what you based it on; a desktop app, for example, is usually built on the system it runs on. Say which platforms of each setup cannot be built here, and why.
+
+The platforms are also chosen once. Adding one to an existing repository is not possible yet: say so whenever the platforms that can be chosen are fewer than the product needs.
+
+The user decides: they take a setup, or name their own set of platforms. They may also ask for another way of building a platform that has a pack; that platform is then one without a pack. Then:
+
+- **Every platform of their choice can be built here.** Those are the chosen platforms.
+- **Some cannot.** Say so plainly. Ask whether to start with the others, when those are a product on their own, such as the phone app of a product that also wants a desktop one. If the user agrees, those are the chosen platforms. If they do not, or the others are not a product on their own, stop. Create nothing.
+- **None can.** Say so and stop. Create nothing.
+
+When you stop here, `multipla-init.md` stays: tell the user it holds their answers for another machine or another day.
+
+The chosen platforms are always ones this machine can build and test. If they leave out something the discovery said was needed, tell the user once, then accept their answer.
+
+### 5. Settings
+
+Read the guide of each chosen platform, at the path the catalog gives: the setup guide of its pack, or the one guide for a platform without a pack. Then ask, in this order:
+
+1. **App name.** It must contain at least one Latin letter and must not start with a digit. It may contain only letters, digits, spaces, hyphens, underscores, dots and straight apostrophes.
+2. **Identifier.** Ask once for one reverse-DNS identifier, such as `com.example.app`, and use it for every chosen platform that needs an identifier. It must follow the rule of each of their guides. Propose a form that every platform accepts: at least two dot-separated segments, each starting with a letter and containing only letters and digits. Ask for a separate identifier for one platform only if the user wants one.
+3. **Each platform's other settings**, as its guide lists them under **Settings**, with the defaults given there.
+
+Every chosen platform now has its key. If the folder already holds a directory named after one of them, say so, and go on only when the user has moved it or picked another folder.
+
+### 6. Toolchain check
+
+Run the checks each chosen platform's guide gives under **Toolchain**. Show the result as one list, platform by platform.
+
+If something is missing, stop and say how to install it. Continue only when every check passes.
+
+If a guide says its platform cannot be built or tested on this machine, that platform is no longer chosen. Go back to the end of step 4 with the platforms that are left: ask the user whether to go on with them, and stop if they do not agree or if none is left. If the user has to restart Claude Code to fix it, tell them that `multipla-init.md` holds their answers and that `/multipla:init` in this folder resumes from here.
+
+### 7. Configuration
 
 Write `multipla.json` and show it to the user before continuing:
 
 ```json
 {
-  "product": "mobile",
   "name": "<app name>",
+  "conversation_language": "<code>",
   "spec_language": "<code>",
   "platforms": {
-    "ios": { "bundle_id": "<id>", "min_os": "<version>", "simulator": "<simulator name>" },
-    "android": { "application_id": "<id>", "min_sdk": <number>, "avd": "<avd name>" }
+    "<platform key>": { "<field>": "<value>" }
   }
 }
 ```
 
-Include only the chosen platforms.
+Under `platforms` write one entry per chosen platform and no other, each as its guide shows under **Configuration**. The entry of a platform without a pack carries its `contract`, which you decide as that guide says.
 
-### 5. Scaffold
+### 8. Scaffold
 
 Run `git init` if the folder is not a git repository yet, then:
 
@@ -79,40 +142,86 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.py" .
 
 If it exits with 2, show the message, correct `multipla.json` with the user and run it again. It checks the whole configuration before it writes anything. Only a disk error can leave some folders behind: name them and delete them only with the user's consent before running it again.
 
-### 6. Prove the chain
+It creates `spec/` and the folder of every platform with a pack. A line that starts with `to bootstrap:` names the platforms without a pack, which step 9 creates.
 
-Run each platform's tests, then the traceability check:
+If it prints a line that starts with `spec template:`, the spec language is not one of the catalog's spec templates and the files in `spec/` are in English. Translate them into the spec language now, before anything is committed: the text of `spec/product.md` and of the feature file, with its section titles and the word that opens each line of a scenario. Keep as they are the file names, `# F-001`, `### SC-001` and every identifier in backticks, and leave `spec/brand/tokens.json` alone.
+
+### 9. Bootstrap
+
+List the platforms, with the agent of each:
 
 ```bash
-ios/run-tests.sh
-android/run-tests.sh
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/platforms.py" active .
+```
+
+This step is for every platform whose **Pack** column says `no`; skip it when there is none. Start the agent of each of them, all in the same message so they run in parallel. Give each this brief and nothing else:
+
+```
+Repository: <absolute path>
+Platform: <platform key>
+Bootstrap: yes
+Implement: SC-001
+Changed: none
+Removed: none
+Read: spec/features/<file>, spec/product.md, spec/brand/tokens.json
+```
+
+The same brief serves again whenever a bootstrap has to be repeated: the agent completes what is already in its folder.
+
+Wait until every agent has reported, then:
+
+- **A value of the contract could not be kept** (a `contract:` line under `Notes`). The agent built with the value it reports. Write that value in `multipla.json` yourself and show the user the change. The agent never edits that file, and no new run is needed.
+- **Toolchain failure** (a `toolchain:` line under `Stopped`). Show the user the failure and wait until it is resolved, then start that agent again with the same brief.
+- **Stopped on `SC-001`.** Show the user what the agent tried and the failure, and decide together:
+  - try again, with the same brief;
+  - build the platform with something else: delete its folder with the user's consent, settle its settings, its toolchain and its contract again as steps 5 to 7 say, for this platform only, then start its agent with the same brief. Do not run the scaffold again: the spec and the other platforms are already there;
+  - go on without it: take its entry out of `multipla.json` and delete its folder with the user's consent. If it was the only platform, there is no app left to create: say what the folder still holds and stop.
+
+Tell the user which tools each agent listed under `Notes`: they are what this platform needs on a machine from now on.
+
+### 10. Prove the chain
+
+List the test command and the logs of each platform:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/platforms.py" active .
+```
+
+Run the test command of every platform, then the traceability check:
+
+```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 ```
 
-The first run compiles everything and starts the simulator and the emulator. Run the two platform scripts in the background and wait for both to finish; a foreground command is cut off after 10 minutes.
+The first run compiles everything and starts the devices the tests run on. Run the test commands in the background, all together, and wait for every one to finish; a foreground command is cut off after 10 minutes.
 
-The check must exit with 0 and show `SC-001` passing on every platform. If it does not, this is a toolchain problem and not a feature problem: read `ios/build/xcodebuild.log` or `android/build/gradle-test.log`, explain the cause to the user and fix it before going on. If a script fails before writing its log, read the script's own output first.
+The check must exit with 0 and show `SC-001` passing on every platform. If it does not, this is a toolchain problem and not a feature problem: read that platform's logs and explain the cause to the user. Fix what belongs to the machine with the user. What belongs to the project of a platform without a pack goes back to its agent, with the brief of step 9. If a test command fails before writing its log, read the command's own output first.
 
-### 7. First commit
+### 11. First commit
 
-Add only what init created, since the folder may hold unrelated files. Leave out the folder of a platform that was not chosen:
+Add only what belongs to the app, since the folder may hold unrelated files: the configuration, the spec, the report and the folder of each chosen platform. Leave `multipla-init.md` out of every commit.
 
 ```bash
-git add multipla.json spec trace ios android
+git add multipla.json spec trace <platform key> <platform key>
 git commit -m "chore: scaffold multipla app"
 ```
 
-### 8. Product and brand
+### 12. Product and brand
 
-Guide the user through `spec/product.md`, one section at a time: purpose, glossary, data model. Use plain words and no technology names. Then review `spec/brand/tokens.json` with the user: the four colors in light and dark, and the typography family. Commit:
+Guide the user through `spec/product.md`, one section at a time: purpose, glossary, data model. Do not ask again what the discovery already answered: draft each section in the spec language from the discovery, which `multipla-init.md` holds when this conversation does not, then show the draft and ask what to change. When there is no discovery at all, ask. Use plain words, no technology names and no platform names.
+
+Then review `spec/brand/tokens.json` with the user: the four colors in light and dark, and the typography family. Commit:
 
 ```bash
 git add spec
 git commit -m "spec: product and brand"
+rm -f multipla-init.md
 ```
+
+The last command removes the notes of this init: `spec/product.md` and `multipla.json` now hold what they were for.
 
 The platform agents apply the brand tokens when they implement the first feature. Later brand changes go through `/multipla:feature`.
 
-### 9. Next step
+### 13. Next step
 
 Show the matrix from `trace/report.md` and offer `/multipla:feature` for the first real feature.

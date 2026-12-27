@@ -1,8 +1,8 @@
 {
   "name": "multipla",
   "description": "Build and maintain the same app natively on several platforms from one functional spec, kept aligned by traced acceptance scenarios.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": { "name": "markjackmilian" },
   "license": "MIT",
-  "keywords": ["ios", "android", "native", "spec-driven", "mobile"]
+  "keywords": ["native", "multi-platform", "cross-platform", "spec-driven", "mobile", "desktop", "ios", "android"]
 }

@@ -15,14 +15,28 @@ A bug is a difference between what the app does and what it should do. The spec 
 4. **Done means aligned.** The traceability check must exit with 0.
 5. Never edit a test or app code yourself. Platform code belongs to the platform agents.
 
+## Platforms and languages
+
+Run this before anything else, and again whenever you need a platform's agent, test command or logs:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/platforms.py" active .
+```
+
+It lists the active platforms of this repository, each with its key, whether it has a pack, its agent, its test command and its logs, and then the two languages. The folder of a platform has the name of its key. Never assume which platforms a repository has: one has a single platform, another has several from different families. Handle every platform the same way, with or without a pack: only the agent differs.
+
+If it exits with 2 there is nothing to work on: show the message and stop. When the message says that `multipla.json` was not found, this is not a multipla repository: suggest `/multipla:init`.
+
+Talk to the user in the language `conversation_language` names; when it is not set, use the language the user writes in. Whatever is written in `spec/` is in the language `spec_language` names. The two can differ.
+
 ## When the check is not green
 
 Read what the check printed and act on each kind of problem. Dispatches use the brief of the dispatch step, and every agent's report is handled as in the **Handle the reports** step before you run the check again. The labels follow `spec_language`; in Italian they are `manca`, `fallisce`, `non eseguito` and `Test senza scenario`.
 
 | What the check shows | What to do |
 |---|---|
-| `not run` | Test results are not committed, so a fresh checkout shows this. Run that platform's `run-tests.sh` in the background and wait for it to finish; a foreground command is cut off after 10 minutes. |
-| Still `not run` after that run | The build failed or the test was skipped. Read the script's own output first, then `ios/build/xcodebuild.log` or `android/build/gradle-test.log` (`android/build/emulator.log` when the emulator did not start). If the app or test code does not build, or a test is skipped, dispatch that platform's agent with the IDs under `Changed`. If the toolchain failed (no simulator, no emulator, XcodeGen or Gradle setup), show the user the failure and stop until it is resolved. |
+| `not run` | Test results are not committed, so a fresh checkout shows this. Run that platform's test command in the background and wait for it to finish; a foreground command is cut off after 10 minutes. |
+| Still `not run` after that run | The build failed or the test was skipped. Read the command's own output first, then that platform's logs. If the app or test code does not build, or a test is skipped, dispatch that platform's agent with the IDs under `Changed`. If the toolchain failed (a device that does not start, a build tool that is not set up), show the user the failure and stop until it is resolved. |
 | `missing` | Dispatch that platform's agent with the ID under `Implement`. |
 | `fail` | Dispatch that platform's agent with the ID under `Changed`. |
 | A test without a scenario | Dispatch that platform's agent with the scenario ID under `Removed`, or the test's name when it carries no ID. If the user wants the behaviour that test describes, it needs a scenario first, through `/multipla:feature`. |
@@ -47,7 +61,7 @@ Every later commit of the change goes on the same branch. Never merge the branch
 
 ### 1. Understand the report
 
-Check that `multipla.json` exists; if not, suggest `/multipla:init`.
+List the platforms as **Platforms and languages** says.
 
 Ask what the user did, what they expected, what happened, and on which platform they saw it. One question at a time.
 
@@ -73,9 +87,9 @@ Add a scenario to the feature file it belongs to, with the next free ID (IDs are
 git log -p --all -- spec/features | grep -oE "SC-[0-9]{3}" | sort -u | tail -n 1
 ```
 
-The scenario reproduces the report exactly: the same starting data, the same steps, and the expected result. It must fail on the affected platform today. Use `### SC-<nnn> <title>`, backticked identifiers and concrete test data.
+The scenario reproduces the report exactly: the same starting data, the same steps, and the expected result. It must fail on the affected platform today. Use `### SC-<nnn> <title>`, backticked identifiers and concrete test data. Say what the user does in words that hold on every platform, such as "choose", "enter" and "open", not "tap", "click" or "swipe".
 
-If the bug is about something that exists on one platform only, add the line `- Platforms: <platform>` (`- Piattaforme: <platform>` in an Italian spec).
+If the bug is about something that exists on some platforms only, add the line `- Platforms: <platform key>` with the keys of those platforms (`- Piattaforme: ...` in an Italian spec; in any other language keep the word `Platforms`).
 
 Check that the spec can be read:
 
@@ -94,10 +108,11 @@ git commit -m "spec: SC-<nnn> <title>"
 
 ### 4. Dispatch the platform agents
 
-Start one agent per active platform the scenario applies to, all in the same message: `multipla:ios-swift` for `ios`, `multipla:android-kotlin` for `android`.
+Start one agent per active platform the scenario applies to, all in the same message. The platform list names the agent of each platform.
 
 ```
 Repository: <absolute path>
+Platform: <platform key>
 Implement: SC-<nnn>
 Changed: none
 Removed: none
@@ -117,6 +132,7 @@ Wait until every dispatched agent has reported. Collect all questions, settle th
 - **Stopped**: show the user the scenario, what the agent tried and the failure. Decide together: clarify the spec and dispatch again with the ID under `Changed`, or stop here, leaving the work uncommitted, and report the bug as not fixed.
 - **Toolchain failure** (a `toolchain:` line under `Stopped`): show the user the failure and wait until it is resolved, then dispatch that platform again with the same brief.
 - **Not reproduced**: if the agent of the platform where the bug was seen says the scenario does not reproduce it, the bug is not fixed. Ask the user for the missing detail, go back to step 3 and write a scenario that reproduces it: correct the one you just added, or add a new one when an existing scenario was right. Then dispatch again. Never commit a fix or report a bug as fixed unless its test failed first on the platform where it was seen.
+- **Contract note** (a `contract:` line under `Notes`, from a platform without a pack): the agent could not keep a value of its contract and built with the one it reports. Write that value in `multipla.json` yourself, show the user the change and commit it as `chore: contract of <platform key>`.
 - Note for the summary on which platforms the test failed before the fix. A platform nobody reported may have had the bug too.
 
 ### 6. Check and commit
@@ -125,15 +141,14 @@ Wait until every dispatched agent has reported. Collect all questions, settle th
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 ```
 
-If the exit code is not 0, follow **When the check is not green**. When the exit code is 0, commit each platform that changed, then the report. Skip a commit whose folder has no changes:
+If the exit code is not 0, follow **When the check is not green**. When the exit code is 0, commit each platform that changed, with the first command once per platform, then the report. Skip a commit whose folder has no changes:
 
 ```bash
-git add ios && git commit -m "fix(ios): SC-<nnn> <title>"
-git add android && git commit -m "fix(android): SC-<nnn> <title>"
+git add <platform key> && git commit -m "fix(<platform key>): SC-<nnn> <title>"
 git add trace && git commit -m "chore: update traceability report"
 ```
 
-Use `test(<platform>): SC-<nnn> <title>` instead of `fix(...)` for a platform where only the test was added.
+Use `test(<platform key>): SC-<nnn> <title>` instead of `fix(...)` for a platform where only the test was added.
 
 ### 7. Summary
 

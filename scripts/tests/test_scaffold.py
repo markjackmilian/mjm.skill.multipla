@@ -21,12 +21,25 @@ def write(path, text):
 
 
 CONFIG = {
-    "product": "mobile",
     "name": "La Spesa",
+    "conversation_language": "it",
     "spec_language": "it",
     "platforms": {
         "ios": {"bundle_id": "com.example.spesa", "min_os": "18.0", "simulator": "iPhone 17"},
         "android": {"application_id": "com.example.spesa", "min_sdk": 26, "avd": "Pixel_9_API_36"},
+    },
+}
+
+# A platform without a pack describes itself and has no template.
+WINDOWS = {
+    "label": "Windows",
+    "built_with": "C#, WinUI 3",
+    "contract": {
+        "tests": "windows/Tests/**/*.cs",
+        "test_name": "public\\s+void\\s+(\\w+)\\s*\\(",
+        "results": "windows/build/results",
+        "results_format": "junit",
+        "logs": ["windows/build/test.log"],
     },
 }
 
@@ -182,6 +195,50 @@ class ScaffoldTest(ScaffoldCase):
             self.run_scaffold()
         self.assertIn("ios", str(raised.exception))
 
+    def test_a_platform_without_pack_or_contract_is_an_error(self):
+        self.config(platforms={"ios": CONFIG["platforms"]["ios"], "macos": {}})
+        with self.assertRaises(s.ScaffoldError) as raised:
+            self.run_scaffold()
+        self.assertIn("no pack", str(raised.exception))
+        self.assertIn("macos", str(raised.exception))
+        self.assertFalse((self.repo / "spec").exists())
+
+    def test_a_platform_without_a_pack_gets_no_folder(self):
+        self.config(platforms={"ios": CONFIG["platforms"]["ios"], "windows": WINDOWS})
+        self.assertEqual(self.run_scaffold(), ["spec", "ios"])
+        self.assertFalse((self.repo / "windows").exists())
+
+    def test_an_app_may_have_no_pack_at_all(self):
+        self.config(platforms={"windows": WINDOWS})
+        self.assertEqual(self.run_scaffold(), ["spec"])
+
+    def test_a_contract_on_a_key_that_has_a_pack_skips_the_template(self):
+        own = json.loads(json.dumps(WINDOWS).replace("windows/", "ios/"))
+        self.config(platforms={"ios": own})
+        self.assertEqual(self.run_scaffold(), ["spec"])
+        self.assertFalse((self.repo / "ios").exists())
+
+    def test_the_folder_of_a_platform_without_a_pack_may_already_exist(self):
+        self.config(platforms={"windows": WINDOWS})
+        (self.repo / "windows").mkdir()
+        self.assertEqual(self.run_scaffold(), ["spec"])
+
+    def test_a_broken_contract_is_an_error_and_writes_nothing(self):
+        broken = json.loads(json.dumps(WINDOWS))
+        broken["contract"]["results_format"] = "trx"
+        self.config(platforms={"ios": CONFIG["platforms"]["ios"], "windows": broken})
+        with self.assertRaises(s.ScaffoldError) as raised:
+            self.run_scaffold()
+        self.assertIn("platforms.windows.contract.results_format", str(raised.exception))
+        self.assertFalse((self.repo / "spec").exists())
+        self.assertFalse((self.repo / "ios").exists())
+
+    def test_a_configuration_written_before_the_catalog_still_works(self):
+        config = dict(json.loads(json.dumps(CONFIG)), product="mobile")
+        del config["conversation_language"]
+        write(self.repo / "multipla.json", json.dumps(config))
+        self.assertEqual(self.run_scaffold(), ["spec", "ios", "android"])
+
     def test_spec_is_not_a_platform(self):
         self.config(platforms={"spec": {}})
         with self.assertRaises(s.ScaffoldError) as raised:
@@ -230,6 +287,14 @@ class ScaffoldTest(ScaffoldCase):
                 self.assertIn("bundle_id", str(raised.exception))
 
 
+class FieldChecksTest(unittest.TestCase):
+    def test_every_field_of_every_available_platform_has_a_check(self):
+        self.assertEqual(
+            {key: set(fields) for key, fields in s.PLATFORM_FIELDS.items()},
+            {key: set(checks) for key, checks in s.FIELD_CHECKS.items()},
+        )
+
+
 class CliCase(ScaffoldCase):
     def run_cli(self):
         out, err = io.StringIO(), io.StringIO()
@@ -244,6 +309,29 @@ class CliTest(CliCase):
         code, out, _ = self.run_cli()
         self.assertEqual(code, 0)
         self.assertIn("spec, ios, android", out)
+
+    def test_platforms_without_a_pack_are_listed_for_the_bootstrap(self):
+        self.config(platforms={"ios": CONFIG["platforms"]["ios"], "windows": WINDOWS})
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 0)
+        self.assertIn("created: spec, ios\n", out)
+        self.assertIn("to bootstrap: windows\n", out)
+
+    def test_nothing_to_bootstrap_is_not_reported(self):
+        self.config()
+        _, out, _ = self.run_cli()
+        self.assertNotIn("to bootstrap", out)
+
+    def test_a_language_with_a_template_is_not_reported(self):
+        self.config()
+        _, out, _ = self.run_cli()
+        self.assertNotIn("spec template", out)
+
+    def test_a_language_without_a_template_is_reported(self):
+        self.config(spec_language="fr")
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 0)
+        self.assertIn("spec template: en, because there is none for 'fr'", out)
 
     def test_error_exits_two(self):
         code, _, err = self.run_cli()
@@ -292,6 +380,16 @@ class ConfigValuesTest(CliCase):
             with self.subTest(value=value):
                 self.config(spec_language=value)
                 self.assert_rejected("spec_language")
+
+    def test_conversation_language_must_be_a_two_letter_code(self):
+        for value in ("", "IT", "ita", "it\n", "..", None, 5):
+            with self.subTest(value=value):
+                self.config(conversation_language=value)
+                self.assert_rejected("conversation_language")
+
+    def test_the_two_languages_may_differ(self):
+        self.config(conversation_language="it", spec_language="en")
+        self.assert_accepted()
 
     def test_min_os_must_be_a_supported_version(self):
         for value in (None, "", "abc", "16.4", "18.", "18.0.0.0", "18.0\n", 18.0):

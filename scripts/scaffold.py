@@ -3,11 +3,14 @@
 
 Reads multipla.json in the target repository and copies the plugin
 templates into it, replacing the placeholders in file contents and paths.
+It creates the folder of every platform that has a pack. A platform without a
+pack has no template: its folder is built by the general agent, to the contract
+the platform writes in multipla.json. platforms.py knows the packs; this file
+knows which values each of them accepts.
 """
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import shutil
 import sys
@@ -15,20 +18,11 @@ import unicodedata
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+import platforms as catalog
+
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 
-PLATFORM_FIELDS = {
-    "ios": {
-        "bundle_id": "__BUNDLE_ID__",
-        "min_os": "__IOS_MIN_OS__",
-        "simulator": "__IOS_SIMULATOR__",
-    },
-    "android": {
-        "application_id": "__APPLICATION_ID__",
-        "min_sdk": "__ANDROID_MIN_SDK__",
-        "avd": "__ANDROID_AVD__",
-    },
-}
+PLATFORM_FIELDS = {platform.key: platform.fields for platform in catalog.CATALOG}
 
 # The Android application ID becomes the Kotlin package, so none of its segments
 # may be a Kotlin hard keyword or a Java keyword or literal.
@@ -50,8 +44,8 @@ MIN_ANDROID_SDK = 21
 MAX_ANDROID_SDK = 36
 
 
-class ScaffoldError(Exception):
-    """The repository cannot be scaffolded as requested."""
+# One kind of error for everything that is wrong with the app repository.
+ScaffoldError = catalog.RepositoryError
 
 
 def is_safe_in_name(character: str) -> bool:
@@ -60,7 +54,8 @@ def is_safe_in_name(character: str) -> bool:
     return category[0] in "LM" or category == "Nd" or character in " -_.'"
 
 
-def check_application_id(value: str) -> None:
+def check_application_id(value: object) -> None:
+    value = str(value)
     segments = value.split(".")
     if len(segments) < 2 or not all(
         re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", segment) for segment in segments
@@ -78,7 +73,8 @@ def check_application_id(value: str) -> None:
             )
 
 
-def check_bundle_id(value: str) -> None:
+def check_bundle_id(value: object) -> None:
+    value = str(value)
     segments = value.split(".")
     if len(segments) < 2 or not all(
         re.fullmatch(r"[A-Za-z0-9-]+", segment) for segment in segments
@@ -124,16 +120,29 @@ def check_device_name(field: str, value: object) -> None:
         )
 
 
-def template_language(config: dict) -> str:
-    language = config.get("spec_language", "en")
-    if not isinstance(language, str) or not re.fullmatch(r"[a-z]{2}", language):
-        raise ScaffoldError(
-            "spec_language must be a two-letter lowercase code such as 'en': %r" % (language,)
-        )
-    return language
+def check_simulator(value: object) -> None:
+    check_device_name("platforms.ios.simulator", value)
 
 
-def placeholders(config: dict) -> Dict[str, str]:
+def check_avd(value: object) -> None:
+    check_device_name("platforms.android.avd", value)
+
+
+# What each platform accepts in each of its fields. A field the catalog lists must have a check.
+FIELD_CHECKS = {
+    "ios": {"bundle_id": check_bundle_id, "min_os": check_min_os, "simulator": check_simulator},
+    "android": {"application_id": check_application_id, "min_sdk": check_min_sdk, "avd": check_avd},
+}
+
+
+def spec_template(config: dict, templates: Path) -> Path:
+    """The spec template of the spec language, or the English one when it has none."""
+    catalog.language(config, "conversation_language")
+    source = templates / "spec" / str(catalog.language(config, "spec_language", "en"))
+    return source if source.is_dir() else templates / "spec" / "en"
+
+
+def placeholders(config: dict, packs: List[str]) -> Dict[str, str]:
     name = config.get("name")
     if not isinstance(name, str) or not name.strip():
         raise ScaffoldError("name must be a non-empty string")
@@ -147,23 +156,17 @@ def placeholders(config: dict) -> Dict[str, str]:
     if not target or target[0].isdigit():
         raise ScaffoldError("name must contain letters and must not start with a digit")
     values = {"__APP_NAME__": name, "__APP_TARGET__": target}
-    for key, settings in config.get("platforms", {}).items():
-        if not isinstance(settings, dict):
-            raise ScaffoldError("platforms.%s in multipla.json must be a JSON object" % key)
-        for field, placeholder in PLATFORM_FIELDS.get(key, {}).items():
+    for key in packs:
+        settings = config["platforms"][key]
+        fields = PLATFORM_FIELDS[key]
+        for field in fields:
             if field not in settings:
                 raise ScaffoldError("platforms.%s.%s is missing in multipla.json" % (key, field))
+        for field, placeholder in fields.items():
+            FIELD_CHECKS[key][field](settings[field])
             values[placeholder] = str(settings[field])
-        if key == "ios":
-            check_min_os(settings["min_os"])
-            check_device_name("platforms.ios.simulator", settings["simulator"])
-        elif key == "android":
-            check_min_sdk(settings["min_sdk"])
-            check_device_name("platforms.android.avd", settings["avd"])
-    if "__BUNDLE_ID__" in values:
-        check_bundle_id(values["__BUNDLE_ID__"])
     if "__APPLICATION_ID__" in values:
-        check_application_id(values["__APPLICATION_ID__"])
+        # The Android application ID is also the Kotlin package, so it becomes folders.
         values["__PACKAGE_PATH__"] = values["__APPLICATION_ID__"].replace(".", "/")
     return values
 
@@ -190,30 +193,17 @@ def render_tree(source: Path, destination: Path, values: Dict[str, str]) -> None
         shutil.copymode(str(path), str(target))
 
 
-def scaffold(repo: Path, templates: Path = TEMPLATES) -> List[str]:
-    config_path = repo / "multipla.json"
-    if not config_path.is_file():
-        raise ScaffoldError("multipla.json not found in %s" % repo)
-    try:
-        config = json.loads(config_path.read_text(encoding="utf-8"))
-    except ValueError as error:
-        raise ScaffoldError("multipla.json is not valid JSON: %s" % error)
-    if not isinstance(config, dict):
-        raise ScaffoldError("multipla.json does not contain a JSON object")
-    if not isinstance(config.get("platforms", {}), dict):
-        raise ScaffoldError("platforms in multipla.json must be a JSON object")
-    platforms = list(config.get("platforms", {}))
-    if not platforms:
-        raise ScaffoldError("multipla.json lists no platforms")
-    unknown = [key for key in platforms if key not in PLATFORM_FIELDS]
-    if unknown:
-        raise ScaffoldError("unknown platform in multipla.json: %s" % ", ".join(unknown))
+def without_a_pack(config: dict) -> List[str]:
+    """The platforms scaffold.py creates nothing for: the general agent builds them."""
+    return [platform.key for platform in catalog.active_platforms(config) if not platform.pack]
 
-    spec_source = templates / "spec" / template_language(config)
-    if not spec_source.is_dir():
-        spec_source = templates / "spec" / "en"
-    plan: List[Tuple[str, Path]] = [("spec", spec_source)]
-    plan += [(key, templates / key) for key in platforms]
+
+def scaffold(repo: Path, templates: Path = TEMPLATES) -> List[str]:
+    config = catalog.load_config(repo)
+    packs = [platform.key for platform in catalog.active_platforms(config) if platform.pack]
+
+    plan: List[Tuple[str, Path]] = [("spec", spec_template(config, templates))]
+    plan += [(key, templates / key) for key in packs]
 
     for name, source in plan:
         if not source.is_dir():
@@ -221,7 +211,7 @@ def scaffold(repo: Path, templates: Path = TEMPLATES) -> List[str]:
         if (repo / name).exists():
             raise ScaffoldError("%s/ already exists; refusing to overwrite it" % name)
 
-    values = placeholders(config)
+    values = placeholders(config, packs)
     for name, source in plan:
         render_tree(source, repo / name, values)
     return [name for name, _ in plan]
@@ -236,12 +226,21 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--templates", default=str(TEMPLATES), help="templates folder (default: the plugin's)"
     )
     args = parser.parse_args(argv)
+    repo, templates = Path(args.repo).resolve(), Path(args.templates).resolve()
     try:
-        created = scaffold(Path(args.repo).resolve(), Path(args.templates).resolve())
+        created = scaffold(repo, templates)
+        config = catalog.load_config(repo)
     except (ScaffoldError, OSError) as error:
         print("scaffold: %s" % error, file=sys.stderr)
         return 2
     print("created: %s" % ", ".join(created))
+    to_bootstrap = without_a_pack(config)
+    if to_bootstrap:
+        print("to bootstrap: %s" % ", ".join(to_bootstrap))
+    language = config.get("spec_language", "en")
+    used = spec_template(config, templates).name
+    if used != language:
+        print("spec template: %s, because there is none for '%s'" % (used, language))
     return 0
 
 

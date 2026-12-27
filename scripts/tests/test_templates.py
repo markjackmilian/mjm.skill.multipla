@@ -49,6 +49,17 @@ class SpecTemplatesTest(unittest.TestCase):
                 self.assertIn("`app.root`", feature.read_text(encoding="utf-8"))
 
 
+class PlatformTemplatesTest(unittest.TestCase):
+    def test_conventions_name_no_other_platform(self):
+        keys = list(s.PLATFORM_FIELDS)
+        for key in keys:
+            text = (s.TEMPLATES / key / "CLAUDE.md").read_text(encoding="utf-8")
+            self.assertIn("Do not read the folder of any other platform.", text, key)
+            for other in keys:
+                if other != key:
+                    self.assertNotIn("../%s/" % other, text, key)
+
+
 class PlaceholdersTest(unittest.TestCase):
     def test_templates_use_only_known_placeholders(self):
         for path in sorted(s.TEMPLATES.rglob("*")):

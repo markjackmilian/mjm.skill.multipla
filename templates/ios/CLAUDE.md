@@ -15,6 +15,6 @@ This folder is the iOS app of a multipla repository. The functional spec in
   `accessibilityIdentifier`.
 - Tests launch the app with the `-resetState` argument. The app must start
   with no data when it receives it.
-- Do not read `../android/`.
+- Do not read the folder of any other platform.
 
 Add project-specific decisions below this line.

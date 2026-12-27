@@ -15,6 +15,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
+import platforms as catalog
+from platforms import Platform
+
 PASS = "pass"
 FAIL = "fail"
 MISSING = "missing"
@@ -32,8 +35,8 @@ PLATFORMS_LINE = re.compile(
 )
 
 
-class TraceError(Exception):
-    """A problem with the repository that prevents building the matrix."""
+# One kind of error for everything that is wrong with the app repository.
+TraceError = catalog.RepositoryError
 
 
 def read_source(path: Path) -> str:
@@ -90,7 +93,11 @@ def parse_scenarios(repo: Path) -> List[Scenario]:
     return scenarios
 
 
-TEST_SCENARIO_ID = re.compile(r"(?<![A-Za-z])SC_?(\d{3})(?!\d)", re.IGNORECASE)
+# SC001, sc_001 and, where the name of a test is a sentence, SC-001. The ID starts a word:
+# after a letter only as capital SC following a lowercase one, as in testSC001Launch.
+TEST_SCENARIO_ID = re.compile(
+    r"(?:(?<![A-Za-z])[Ss][Cc]|(?<![A-Z])SC)[_-]?(\d{3})(?!\d)"
+)
 
 _SEVERITY = {PASS: 0, NOT_RUN: 1, FAIL: 2}
 _XCRESULT_OUTCOME = {"Passed": PASS, "Failed": FAIL}
@@ -102,9 +109,8 @@ def _worst(previous: Optional[str], outcome: str) -> str:
     return previous
 
 
-def read_xcresult_json(repo: Path) -> Dict[str, str]:
-    """Outcomes from `xcrun xcresulttool get test-results tests`, saved by ios/run-tests.sh."""
-    path = repo / "ios" / "build" / "test-results.json"
+def read_xcresult_json(path: Path) -> Dict[str, str]:
+    """Outcomes from `xcrun xcresulttool get test-results tests`, saved in one JSON file."""
     if not path.is_file():
         return {}
     try:
@@ -135,9 +141,8 @@ def read_xcresult_json(repo: Path) -> Dict[str, str]:
     return outcomes
 
 
-def read_junit_xml(repo: Path) -> Dict[str, str]:
-    """Outcomes from the JUnit XML files written by connectedDebugAndroidTest."""
-    base = repo / "android" / "app" / "build" / "outputs" / "androidTest-results"
+def read_junit_xml(base: Path) -> Dict[str, str]:
+    """Outcomes from every JUnit XML file under a folder."""
     outcomes: Dict[str, str] = {}
     for path in sorted(base.glob("**/*.xml")):
         try:
@@ -156,34 +161,19 @@ def read_junit_xml(repo: Path) -> Dict[str, str]:
     return outcomes
 
 
-@dataclass(frozen=True)
-class Platform:
-    key: str
-    label: str
-    test_glob: str
-    test_func: "re.Pattern[str]"
-    read_results: Callable[[Path], Dict[str, str]]
-
-
-PLATFORMS: Dict[str, Platform] = {
-    "ios": Platform(
-        key="ios",
-        label="iOS",
-        test_glob="ios/UITests/**/*.swift",
-        test_func=re.compile(r"func\s+(test\w*)\s*\(\s*\)"),
-        read_results=read_xcresult_json,
-    ),
-    "android": Platform(
-        key="android",
-        label="Android",
-        test_glob="android/app/src/androidTest/**/*.kt",
-        test_func=re.compile(
-            r"@Test(?:\([^)]*\))?\s+(?:@\w+(?:\([^)]*\))?\s+)*"
-            r"(?:(?:public|internal)\s+)?fun\s+(\w+)\s*\("
-        ),
-        read_results=read_junit_xml,
-    ),
+# How to read the outcomes a platform's run-tests.sh leaves, by the format its contract names.
+READERS: Dict[str, Callable[[Path], Dict[str, str]]] = {
+    "xcresult": read_xcresult_json,
+    "junit": read_junit_xml,
 }
+
+# The platforms the plugin ships a pack for. An app may have others, with their own contract.
+PLATFORMS: Dict[str, Platform] = {platform.key: platform for platform in catalog.CATALOG}
+
+
+def read_results(repo: Path, platform: Platform) -> Dict[str, str]:
+    """Test name -> outcome, from the last run of a platform's tests."""
+    return READERS[platform.results_format](repo / platform.results)
 
 
 # String literals are matched first so that "https://x" or "image/*" is not a comment.
@@ -200,43 +190,49 @@ def _strip_comments(text: str) -> str:
 def find_tests(repo: Path, platform: Platform) -> Dict[str, Optional[str]]:
     """Map every test function of a platform to the scenario id in its name."""
     tests: Dict[str, Optional[str]] = {}
-    for path in sorted(repo.glob(platform.test_glob)):
-        source = _strip_comments(read_source(path))
+    try:
+        paths = sorted(repo.glob(platform.test_glob))
+    except ValueError as error:
+        raise TraceError("the tests of %s cannot be listed: %s" % (platform.key, error))
+    for path in paths:
+        if not path.is_file():
+            continue
+        source = read_source(path)
+        if platform.c_comments:
+            source = _strip_comments(source)
         for match in platform.test_func.finditer(source):
-            name = match.group(1)
+            # A pattern may offer several ways to write a name: the group that matched is it.
+            name = next((group for group in match.groups() if group), None)
+            if name is None:
+                continue
             scenario = TEST_SCENARIO_ID.search(name)
             tests[name] = "SC-" + scenario.group(1) if scenario else None
     return tests
 
 
-def load_config(repo: Path) -> dict:
-    path = repo / "multipla.json"
-    if not path.is_file():
-        raise TraceError("multipla.json not found in %s" % repo)
-    try:
-        config = json.loads(path.read_text(encoding="utf-8"))
-    except ValueError as error:
-        raise TraceError("multipla.json is not valid JSON: %s" % error)
-    if not isinstance(config, dict):
-        raise TraceError("multipla.json does not contain a JSON object")
-    return config
-
-
-def active_platforms(config: dict) -> List[Platform]:
-    platforms = config.get("platforms", {})
-    if not isinstance(platforms, dict):
-        raise TraceError("platforms in multipla.json must be a JSON object")
-    keys = list(platforms)
-    if not keys:
-        raise TraceError("multipla.json lists no platforms")
-    unknown = [key for key in keys if key not in PLATFORMS]
-    if unknown:
-        raise TraceError("unknown platform in multipla.json: %s" % ", ".join(unknown))
-    return [PLATFORMS[key] for key in keys]
+load_config = catalog.load_config
+active_platforms = catalog.active_platforms
 
 
 def applies(scenario: Scenario, platform_key: str) -> bool:
     return scenario.platforms is None or platform_key in scenario.platforms
+
+
+def outcome_of(test: str, results: Dict[str, str]) -> str:
+    """The outcome of a test found in the sources.
+
+    Most runners report a test under the name it has in the source. Some add the
+    class or the file in front of it, so a result whose name contains the whole
+    name of the test counts too.
+    """
+    if test in results:
+        return results[test]
+    whole = re.compile(r"(?<!\w)%s(?!\w)" % re.escape(test))
+    outcome: Optional[str] = None
+    for name, result in results.items():
+        if whole.search(name):
+            outcome = _worst(outcome, result)
+    return outcome or NOT_RUN
 
 
 def cell_status(
@@ -246,7 +242,7 @@ def cell_status(
         return NOT_APPLICABLE
     if not test_names:
         return MISSING
-    outcomes = [results.get(name, NOT_RUN) for name in test_names]
+    outcomes = [outcome_of(name, results) for name in test_names]
     if FAIL in outcomes:
         return FAIL
     if NOT_RUN in outcomes:
@@ -270,14 +266,15 @@ class Matrix:
         return cells_ok and not any(self.orphans.values())
 
 
-def check_restrictions(scenarios: List[Scenario]) -> None:
-    """Reject empty restrictions and platform names that are not in the registry."""
+def check_restrictions(scenarios: List[Scenario], platforms: List[Platform]) -> None:
+    """Reject empty restrictions and names that are neither a pack nor a platform of the app."""
+    known = set(PLATFORMS) | {platform.key for platform in platforms}
     for scenario in scenarios:
         if scenario.platforms is None:
             continue
         if not scenario.platforms:
             raise TraceError("%s has an empty platform restriction" % scenario.id)
-        unknown = sorted(scenario.platforms - set(PLATFORMS))
+        unknown = sorted(scenario.platforms - known)
         if unknown:
             raise TraceError(
                 "%s is restricted to an unknown platform: %s" % (scenario.id, ", ".join(unknown))
@@ -289,12 +286,12 @@ def build_matrix(repo: Path) -> Matrix:
     scenarios = parse_scenarios(repo)
     if not scenarios:
         raise TraceError("no scenarios found in spec/features")
-    check_restrictions(scenarios)
+    check_restrictions(scenarios, platforms)
     known = {scenario.id: scenario for scenario in scenarios}
     rows: List[Tuple[Scenario, Dict[str, str]]] = [(scenario, {}) for scenario in scenarios]
     orphans: Dict[str, List[str]] = {}
     for platform in platforms:
-        results = platform.read_results(repo)
+        results = read_results(repo, platform)
         tests_of: Dict[str, List[str]] = {}
         orphans[platform.key] = []
         for name, scenario_id in sorted(find_tests(repo, platform).items()):
