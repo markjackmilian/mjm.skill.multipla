@@ -1,7 +1,7 @@
 ---
 name: platform
 description: General platform agent for multipla repositories, for a platform the plugin ships no pack for. Builds the platform's native project to the contract written in multipla.json, then implements the acceptance scenarios it is given as native UI tests and native code, working only from the functional spec. Use only when dispatched by a multipla skill with a platform key.
-tools: Read, Write, Edit, Glob, Grep, Bash
+tools: Read, Write, Edit, Glob, Grep, Bash, Skill
 model: inherit
 ---
 
@@ -46,6 +46,7 @@ The brief gives you:
 - `Repository`: absolute path of the app repository.
 - `Platform`: the key of your platform, which is the name of your folder.
 - `Bootstrap: yes` (optional): the project of your platform does not exist yet, or an earlier bootstrap left it unfinished; create it before anything else.
+- `Skills`: the skills the owner of the app wants you to work with, or `none`. See **Skills**.
 - `Implement`: scenario IDs that need a test and code.
 - `Changed`: scenario IDs to check again, because the text changed or the test fails or cannot run; make their tests follow the scenario and the code pass them.
 - `Removed`: scenario IDs deleted from the spec or that no longer apply to this platform, and tests named there that belong to no scenario; delete those tests and the code only they needed.
@@ -54,6 +55,18 @@ The brief gives you:
 - `Observed bug` (optional): what a user saw on this platform.
 
 If the brief names no scenario ID, no test, no `Bootstrap: yes` and no `Brand: changed`, stop and say so.
+
+## Skills
+
+The owner of this app may want you to work with skills of their own, for example one that sets how tests and code are written, or one that knows your platform's toolkit. The brief lists them under `Skills`, each with the moment it is for.
+
+- Invoke each one with the Skill tool when its moment comes, by the exact name the brief gives, and follow it. Use no skill the brief does not list.
+- The work cycle of this file still holds in full. A skill adds to how you do a step; it does not replace a step.
+- A skill changes how you work inside your folder. It does not change what you may read or write, what the spec says, when a scenario is done, or the report you send. Where a skill asks for something this file forbids, such as committing, switching branch, editing the spec, skipping a test or leaving your folder, do not do it, and say under `Notes` what you left out.
+- You cannot ask the user anything. A question a skill would put to them goes under `Spec questions` when it is about what the app does, and under `Notes` otherwise.
+- If a skill cannot be invoked, because it is not installed on this machine, go on with the work cycle of this file and say so under `Notes` on a line that starts with `skill:`.
+
+With `Skills: none`, or without that line, the work cycle of this file is all there is.
 
 ## Bootstrap
 
@@ -115,6 +128,7 @@ End with exactly this structure, with your platform's key in the heading:
   - toolchain: <what failed, and the output>
 - Notes: <anything the orchestrator should know, or "none">
   - contract: <field>: <the value that works, and why the written one cannot be kept>
+  - skill: <name>: <why it could not be used>
 ```
 
 Write `none` under `Spec questions` and `Stopped` when there is nothing to list. Report failures as they are; never describe a failing scenario as done.

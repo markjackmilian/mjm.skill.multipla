@@ -23,7 +23,7 @@ Run this before anything else, and again whenever you need a platform's agent, t
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/platforms.py" active .
 ```
 
-It lists the active platforms of this repository, each with its key, whether it has a pack, its agent, its test command and its logs, and then the two languages. The folder of a platform has the name of its key. Never assume which platforms a repository has: one has a single platform, another has several from different families. Handle every platform the same way, with or without a pack: only the agent differs.
+It lists the active platforms of this repository, each with its key, whether it has a pack, its agent, its test command and its logs, then the skills each agent works with, and the two languages. The folder of a platform has the name of its key. Never assume which platforms a repository has: one has a single platform, another has several from different families. Handle every platform the same way, with or without a pack: only the agent differs.
 
 If it exits with 2 there is nothing to work on: show the message and stop. When the message says that `multipla.json` was not found, this is not a multipla repository: suggest `/multipla:init`.
 
@@ -113,6 +113,7 @@ Start one agent per active platform the scenario applies to, all in the same mes
 ```
 Repository: <absolute path>
 Platform: <platform key>
+Skills: <the skills the platform list gives for this platform, or "none">
 Implement: SC-<nnn>
 Changed: none
 Removed: none
@@ -132,6 +133,7 @@ Wait until every dispatched agent has reported. Collect all questions, settle th
 - **Stopped**: show the user the scenario, what the agent tried and the failure. Decide together: clarify the spec and dispatch again with the ID under `Changed`, or stop here, leaving the work uncommitted, and report the bug as not fixed.
 - **Toolchain failure** (a `toolchain:` line under `Stopped`): show the user the failure and wait until it is resolved, then dispatch that platform again with the same brief.
 - **Not reproduced**: if the agent of the platform where the bug was seen says the scenario does not reproduce it, the bug is not fixed. Ask the user for the missing detail, go back to step 3 and write a scenario that reproduces it: correct the one you just added, or add a new one when an existing scenario was right. Then dispatch again. Never commit a fix or report a bug as fixed unless its test failed first on the platform where it was seen.
+- **Skill note** (a `skill:` line under `Notes`): a skill the owner chose could not be used on this machine, and the agent worked without it. Tell the user which one, and ask whether to go on as it is, or to install it and dispatch that platform again with the same ID under `Changed`.
 - **Contract note** (a `contract:` line under `Notes`, from a platform without a pack): the agent could not keep a value of its contract and built with the one it reports. Write that value in `multipla.json` yourself, show the user the change and commit it as `chore: contract of <platform key>`.
 - Note for the summary on which platforms the test failed before the fix. A platform nobody reported may have had the bug too.
 

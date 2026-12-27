@@ -15,7 +15,7 @@ Run this before anything else, and again whenever you need a platform's agent, t
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/platforms.py" active .
 ```
 
-It lists the active platforms of this repository, each with its key, whether it has a pack, its agent, its test command and its logs, and then the two languages. The folder of a platform has the name of its key. Never assume which platforms a repository has: one has a single platform, another has several from different families. Handle every platform the same way, with or without a pack: only the agent differs.
+It lists the active platforms of this repository, each with its key, whether it has a pack, its agent, its test command and its logs, then the skills each agent works with, and the two languages. The folder of a platform has the name of its key. Never assume which platforms a repository has: one has a single platform, another has several from different families. Handle every platform the same way, with or without a pack: only the agent differs.
 
 If it exits with 2 there is nothing to work on: show the message and stop. When the message says that `multipla.json` was not found, this is not a multipla repository: suggest `/multipla:init`.
 

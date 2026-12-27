@@ -41,7 +41,7 @@ class AgentsTest(unittest.TestCase):
             fields = frontmatter(ROOT / "agents" / (name + ".md"))
             self.assertEqual(fields["name"], name)
             self.assertTrue(fields["description"], name)
-            self.assertEqual(fields["tools"], "Read, Write, Edit, Glob, Grep, Bash")
+            self.assertEqual(fields["tools"], "Read, Write, Edit, Glob, Grep, Bash, Skill")
             for key in IGNORED_IN_PLUGIN_AGENTS:
                 self.assertNotIn(key, fields, name)
 
@@ -68,6 +68,26 @@ class AgentsTest(unittest.TestCase):
             self.assertIn("- `%s`:" % field, text, field)
         self.assertIn("Build the project to the contract, not the contract to the project.", text)
         self.assertIn("`Bootstrap: yes`", text)
+
+    def skills_section(self, name):
+        match = re.search(r"^## Skills\n(.*?)(?=^## |\Z)", self.agent(name), re.S | re.M)
+        self.assertTrue(match, "%s has no Skills section" % name)
+        return match.group(1).strip()
+
+    def test_every_agent_works_with_the_skills_the_owner_chose(self):
+        sections = [self.skills_section(name) for name in self.REPORT_HEADINGS]
+        self.assertEqual(sections[0], sections[1])
+        self.assertEqual(sections[0], sections[2])
+        for name in self.REPORT_HEADINGS:
+            self.assertIn("- `Skills`:", self.agent(name), name)
+
+    def test_a_skill_shapes_the_work_and_never_the_rules(self):
+        section = self.skills_section("platform")
+        self.assertIn("Invoke each one with the Skill tool", section)
+        self.assertIn("Use no skill the brief does not list", section)
+        self.assertIn("The work cycle of this file still holds in full", section)
+        self.assertIn("do not do it, and say under `Notes` what you left out", section)
+        self.assertIn("on a line that starts with `skill:`", section)
 
     def test_every_agent_is_told_its_platform_in_the_brief(self):
         for name in self.REPORT_HEADINGS:
@@ -235,6 +255,30 @@ class SkillsTest(unittest.TestCase):
     def test_the_brief_names_the_platform(self):
         for name in ["init", "feature", "fix"]:
             self.assertIn("\nPlatform: <platform key>\n", self.skill(name), name)
+
+    def test_the_brief_carries_the_skills_of_the_agent(self):
+        for name in ["init", "feature", "fix"]:
+            text = self.skill(name)
+            self.assertIn("\nSkills: <", text, name)
+            self.assertIn("a `skill:` line under `Notes`", text, name)
+
+    def test_the_platform_list_gives_the_skills(self):
+        self.assertIn("the skills each agent works with", self.platforms_and_languages_section("feature"))
+
+    def test_init_asks_which_skills_the_agents_work_with(self):
+        text = self.skill("init")
+        self.assertIn("**Skills for the agents.**", text)
+        self.assertIn('"agent_skills": [', text)
+        self.assertIn("an agent cannot use a skill that is not installed", text)
+        self.assertIn("The default is none", text)
+
+    def test_no_skill_names_somebody_else_s_skill_as_required(self):
+        """The plugin prescribes no method: other people's skills appear only as examples."""
+        for name in self.SKILLS:
+            self.assertNotIn("superpowers", self.skill(name), name)
+        for name in AgentsTest.REPORT_HEADINGS:
+            text = (ROOT / "agents" / (name + ".md")).read_text(encoding="utf-8")
+            self.assertNotIn("superpowers", text, name)
 
     def test_init_checks_python_before_it_runs_a_script(self):
         text = self.skill("init")

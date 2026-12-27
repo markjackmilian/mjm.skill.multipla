@@ -23,7 +23,7 @@ Run this before anything else, and again whenever you need a platform's agent, t
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/platforms.py" active .
 ```
 
-It lists the active platforms of this repository, each with its key, whether it has a pack, its agent, its test command and its logs, and then the two languages. The folder of a platform has the name of its key. Never assume which platforms a repository has: one has a single platform, another has several from different families. Handle every platform the same way, with or without a pack: only the agent differs.
+It lists the active platforms of this repository, each with its key, whether it has a pack, its agent, its test command and its logs, then the skills each agent works with, and the two languages. The folder of a platform has the name of its key. Never assume which platforms a repository has: one has a single platform, another has several from different families. Handle every platform the same way, with or without a pack: only the agent differs.
 
 If it exits with 2 there is nothing to work on: show the message and stop. When the message says that `multipla.json` was not found, this is not a multipla repository: suggest `/multipla:init`.
 
@@ -130,6 +130,7 @@ Start one agent per active platform, all in the same message so they run in para
 ```
 Repository: <absolute path>
 Platform: <platform key>
+Skills: <the skills the platform list gives for this platform, or "none">
 Implement: <new scenario IDs that apply to this platform, or "none">
 Changed: <IDs whose text changed, or whose test fails or cannot run, or "none">
 Removed: <IDs deleted from the spec or that no longer apply to this platform, or names of tests without a scenario, or "none">
@@ -148,6 +149,7 @@ Wait until every dispatched agent has reported. Collect all questions, settle th
 - **Spec questions.** Put each question to the user, write the answer into the spec, commit it as `spec: clarify SC-<nnn>`, and dispatch again every platform that scenario applies to, with the ID under `Changed`. Do this even for platforms that did not ask: they may have guessed differently.
 - **Stopped.** Show the user the scenario, what the agent tried and the failure. Decide together: clarify the spec and dispatch again with the ID under `Changed`; or take the scenario out of the spec for now, commit that as `spec: postpone SC-<nnn>`, and dispatch every platform it applied to with the ID under `Removed`; or stop here, leaving the work uncommitted and the matrix red. If the scenario existed before this change, do not take it out: restore its previous text instead, commit that as `spec: restore SC-<nnn>`, and dispatch with the ID under `Changed`.
 - **Toolchain failure** (a `toolchain:` line under `Stopped`). Show the user the failure and wait until it is resolved, then dispatch that platform again with the same brief.
+- **Skill note** (a `skill:` line under `Notes`). A skill the owner chose could not be used on this machine, and the agent worked without it. Tell the user which one, and ask whether to go on as it is, or to install it and dispatch that platform again with the same IDs under `Changed`.
 - **Contract note** (a `contract:` line under `Notes`, from a platform without a pack). The agent could not keep a value of its contract and built with the one it reports. Write that value in `multipla.json` yourself, show the user the change and commit it as `chore: contract of <platform key>`.
 - **All done.** Go to the next step.
 

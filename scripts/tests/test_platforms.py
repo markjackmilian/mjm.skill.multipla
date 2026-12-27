@@ -241,6 +241,71 @@ class ActivePlatformsTest(unittest.TestCase):
         self.assertEqual(platform.test_func.findall("x = 1\ndef test_sc001_a():\n"), ["test_sc001_a"])
 
 
+TDD = {"name": "superpowers:test-driven-development", "when": "writing a test and its code"}
+VIEWS = {"name": "swiftui-pro", "when": "writing a view"}
+
+
+class AgentSkillsTest(unittest.TestCase):
+    """The skills the owner of an app wants its platform agents to work with."""
+
+    def skills(self, **config):
+        config.setdefault("platforms", {"ios": IOS, "android": ANDROID})
+        return p.agent_skills(config)
+
+    def assert_rejected(self, fragment, **config):
+        with self.assertRaises(p.RepositoryError) as raised:
+            self.skills(**config)
+        self.assertIn(fragment, str(raised.exception))
+
+    def test_without_any_every_platform_has_none(self):
+        self.assertEqual(self.skills(), {"ios": [], "android": []})
+
+    def test_skills_of_the_app_reach_every_platform(self):
+        skills = self.skills(agent_skills=[TDD])
+        self.assertEqual(skills["ios"], [(TDD["name"], TDD["when"])])
+        self.assertEqual(skills["android"], skills["ios"])
+
+    def test_skills_of_a_platform_reach_only_its_agent(self):
+        skills = self.skills(
+            agent_skills=[TDD], platforms={"ios": dict(IOS, agent_skills=[VIEWS]), "android": ANDROID}
+        )
+        self.assertEqual([name for name, _ in skills["ios"]], [TDD["name"], VIEWS["name"]])
+        self.assertEqual([name for name, _ in skills["android"]], [TDD["name"]])
+
+    def test_a_platform_may_say_when_in_its_own_way(self):
+        own = dict(TDD, when="always")
+        skills = self.skills(
+            agent_skills=[TDD], platforms={"ios": dict(IOS, agent_skills=[own]), "android": ANDROID}
+        )
+        self.assertEqual(skills["ios"], [(TDD["name"], "always")])
+        self.assertEqual(skills["android"], [(TDD["name"], TDD["when"])])
+
+    def test_a_platform_without_a_pack_has_skills_too(self):
+        skills = self.skills(platforms={"windows": dict(DESKTOP, agent_skills=[TDD])})
+        self.assertEqual(skills, {"windows": [(TDD["name"], TDD["when"])]})
+
+    def test_the_list_must_be_a_list_of_objects(self):
+        for value in ("superpowers:tdd", {}, [TDD["name"]], [None], None):
+            with self.subTest(value=value):
+                self.assert_rejected("agent_skills", agent_skills=value)
+
+    def test_a_skill_needs_a_name_that_is_one_word(self):
+        for value in (None, "", "two words", "a\nb", "a|b", "`a`", 5):
+            with self.subTest(value=value):
+                self.assert_rejected("agent_skills[0].name", agent_skills=[dict(TDD, name=value)])
+
+    def test_a_skill_needs_one_line_that_says_when(self):
+        for value in (None, "", "  ", "a\nb", 5):
+            with self.subTest(value=value):
+                self.assert_rejected("agent_skills[0].when", agent_skills=[dict(TDD, when=value)])
+
+    def test_an_error_in_a_platform_names_the_platform(self):
+        self.assert_rejected(
+            "platforms.ios.agent_skills[0].name",
+            platforms={"ios": dict(IOS, agent_skills=[{"when": "x"}])},
+        )
+
+
 class CliCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -315,6 +380,35 @@ class ActiveCommandTest(CliCase):
         _, out, _ = self.run_cli("active", str(self.repo))
         self.assertIn("`android`", out)
         self.assertNotIn("`ios`", out)
+
+    def test_gives_the_skills_of_each_agent(self):
+        self.config(
+            agent_skills=[TDD], platforms={"ios": dict(IOS, agent_skills=[VIEWS]), "android": ANDROID}
+        )
+        code, out, _ = self.run_cli("active", str(self.repo))
+        self.assertEqual(code, 0)
+        self.assertIn("## Agent skills", out)
+        self.assertIn(
+            "- `ios`: superpowers:test-driven-development (when: writing a test and its code);"
+            " swiftui-pro (when: writing a view)",
+            out,
+        )
+        self.assertIn(
+            "- `android`: superpowers:test-driven-development (when: writing a test and its code)\n",
+            out,
+        )
+
+    def test_says_none_when_an_agent_has_no_skills(self):
+        self.config()
+        _, out, _ = self.run_cli("active", str(self.repo))
+        self.assertIn("- `ios`: none\n", out)
+        self.assertIn("- `android`: none\n", out)
+
+    def test_broken_skills_exit_two(self):
+        self.config(agent_skills=[{"name": "x"}])
+        code, _, err = self.run_cli("active", str(self.repo))
+        self.assertEqual(code, 2)
+        self.assertIn("agent_skills[0].when", err)
 
     def test_gives_both_languages(self):
         self.config()

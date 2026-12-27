@@ -268,6 +268,47 @@ def active_platforms(config: dict) -> List[Platform]:
     return active
 
 
+def _skills(value: object, where: str) -> List[Tuple[str, str]]:
+    if not isinstance(value, list):
+        raise RepositoryError("%s must be a list of skills, each with a name and a when" % where)
+    skills: List[Tuple[str, str]] = []
+    for index, item in enumerate(value):
+        here = "%s[%d]" % (where, index)
+        if not isinstance(item, dict):
+            raise RepositoryError("%s must be a JSON object with a name and a when" % here)
+        name, when = item.get("name"), item.get("when")
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_./:-]*", name):
+            raise RepositoryError(
+                "%s.name must be the name of a skill as Claude Code lists it, such as"
+                " 'plugin:skill': %r" % (here, name)
+            )
+        if not isinstance(when, str) or not when.strip() or "\n" in when or "\r" in when:
+            raise RepositoryError(
+                "%s.when must say in one line when the agent uses the skill: %r" % (here, when)
+            )
+        skills.append((name, when.strip()))
+    return skills
+
+
+def agent_skills(config: dict) -> Dict[str, List[Tuple[str, str]]]:
+    """Platform key -> the skills its agent works with, each as (name, when).
+
+    A skill listed for the app reaches the agent of every platform; one listed in a
+    platform's entry reaches that agent only, and may say when in its own way.
+    """
+    shared = _skills(config.get("agent_skills", []), "agent_skills")
+    result: Dict[str, List[Tuple[str, str]]] = {}
+    for platform in active_platforms(config):
+        own = _skills(
+            config["platforms"][platform.key].get("agent_skills", []),
+            "platforms.%s.agent_skills" % platform.key,
+        )
+        merged = dict(shared)
+        merged.update(own)
+        result[platform.key] = list(merged.items())
+    return result
+
+
 def language(config: dict, name: str, default: Optional[str] = None) -> Optional[str]:
     """A language of multipla.json: a two-letter lowercase code, or the default when absent."""
     if name not in config:
@@ -315,6 +356,7 @@ def render_catalog() -> str:
 
 def render_active(config: dict) -> str:
     platforms = active_platforms(config)
+    skills = agent_skills(config)
     conversation = language(config, "conversation_language")
     spec = language(config, "spec_language", "en")
     lines = ["| Platform | Key | Pack | Agent | Tests | Logs |", "|---|---|---|---|---|---|"]
@@ -330,6 +372,10 @@ def render_active(config: dict) -> str:
                 ", ".join(_code(log) for log in platform.logs),
             )
         )
+    lines += ["", "## Agent skills"]
+    for platform in platforms:
+        chosen = "; ".join("%s (when: %s)" % skill for skill in skills[platform.key])
+        lines.append("- %s: %s" % (_code(platform.key), chosen or "none"))
     lines += [
         "",
         "Conversation language: %s" % (conversation or "not set"),

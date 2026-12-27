@@ -381,6 +381,14 @@ class ConfigValuesTest(CliCase):
                 self.config(spec_language=value)
                 self.assert_rejected("spec_language")
 
+    def test_agent_skills_are_checked_before_anything_is_written(self):
+        self.config(agent_skills=[{"name": "superpowers:test-driven-development"}])
+        self.assert_rejected("agent_skills[0].when")
+
+    def test_agent_skills_are_accepted(self):
+        self.config(agent_skills=[{"name": "superpowers:test-driven-development", "when": "always"}])
+        self.assert_accepted()
+
     def test_conversation_language_must_be_a_two_letter_code(self):
         for value in ("", "IT", "ita", "it\n", "..", None, 5):
             with self.subTest(value=value):

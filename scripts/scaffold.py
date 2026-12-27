@@ -201,6 +201,7 @@ def without_a_pack(config: dict) -> List[str]:
 def scaffold(repo: Path, templates: Path = TEMPLATES) -> List[str]:
     config = catalog.load_config(repo)
     packs = [platform.key for platform in catalog.active_platforms(config) if platform.pack]
+    catalog.agent_skills(config)
 
     plan: List[Tuple[str, Path]] = [("spec", spec_template(config, templates))]
     plan += [(key, templates / key) for key in packs]

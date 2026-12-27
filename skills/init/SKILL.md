@@ -12,7 +12,7 @@ No platform is given in advance, and none is excluded. The conversation with the
 ## Rules
 
 - Ask one question at a time. Propose a default wherever one exists; the open questions of the discovery have none.
-- Keep the answers. At the end of each of steps 2 to 5, write what has been decided so far in `multipla-init.md`, in the conversation language: the two languages, the discovery as the user confirmed it, the chosen platforms, the app name and the settings. An init that is interrupted starts again from that file, not from the first question.
+- Keep the answers. At the end of each of steps 2 to 5, write what has been decided so far in `multipla-init.md`, in the conversation language: the two languages, the discovery as the user confirmed it, the chosen platforms, the app name and the settings. Write there the skills for the agents too. An init that is interrupted starts again from that file, not from the first question.
 - From step 2 on, talk to the user in the conversation language and write the files of `spec/` in the spec language. Commands, file names and the keys of `multipla.json` stay as they are.
 - Understand first. Offer no platform before the user has confirmed the discovery of step 3.
 - For a platform with a pack, take everything from the catalog and from its setup guide, and do not replace them with what you know. For a platform without a pack, what you know is all there is: say so to the user.
@@ -104,6 +104,12 @@ Read the guide of each chosen platform, at the path the catalog gives: the setup
 1. **App name.** It must contain at least one Latin letter and must not start with a digit. It may contain only letters, digits, spaces, hyphens, underscores, dots and straight apostrophes.
 2. **Identifier.** Ask once for one reverse-DNS identifier, such as `com.example.app`, and use it for every chosen platform that needs an identifier. It must follow the rule of each of their guides. Propose a form that every platform accepts: at least two dot-separated segments, each starting with a letter and containing only letters and digits. Ask for a separate identifier for one platform only if the user wants one.
 3. **Each platform's other settings**, as its guide lists them under **Settings**, with the defaults given there.
+4. **Skills for the agents.** The platform agents have a work cycle of their own: the test first, then the smallest code that passes it. Ask whether they should also work with skills the user already has and likes to work with, for example one that sets how tests and code are written, or one that knows the toolkit of a platform. The default is none. This plugin prescribes no such skill and needs none. For each skill the user names:
+   - find its exact name among the skills available in this session; a skill that comes from a plugin is named `plugin:skill`. If it is not there, say so and do not record it: an agent cannot use a skill that is not installed;
+   - agree in one line when the agent uses it;
+   - ask whether it is for every agent or for the agent of one platform.
+
+   Say once what a skill does not change: what an agent may read and write, the spec, when a scenario is done, and who commits. The list can be changed later by editing `multipla.json`; the agents get it again at every run.
 
 Every chosen platform now has its key. If the folder already holds a directory named after one of them, say so, and go on only when the user has moved it or picked another folder.
 
@@ -124,6 +130,9 @@ Write `multipla.json` and show it to the user before continuing:
   "name": "<app name>",
   "conversation_language": "<code>",
   "spec_language": "<code>",
+  "agent_skills": [
+    { "name": "<skill name>", "when": "<one line>" }
+  ],
   "platforms": {
     "<platform key>": { "<field>": "<value>" }
   }
@@ -131,6 +140,8 @@ Write `multipla.json` and show it to the user before continuing:
 ```
 
 Under `platforms` write one entry per chosen platform and no other, each as its guide shows under **Configuration**. The entry of a platform without a pack carries its `contract`, which you decide as that guide says.
+
+`agent_skills` lists the skills for every agent; leave it out when the user chose none. A skill for the agent of one platform goes in that platform's entry, under an `agent_skills` of the same form.
 
 ### 8. Scaffold
 
@@ -159,6 +170,7 @@ This step is for every platform whose **Pack** column says `no`; skip it when th
 ```
 Repository: <absolute path>
 Platform: <platform key>
+Skills: <the skills the platform list gives for this platform, or "none">
 Bootstrap: yes
 Implement: SC-001
 Changed: none
@@ -171,6 +183,7 @@ The same brief serves again whenever a bootstrap has to be repeated: the agent c
 Wait until every agent has reported, then:
 
 - **A value of the contract could not be kept** (a `contract:` line under `Notes`). The agent built with the value it reports. Write that value in `multipla.json` yourself and show the user the change. The agent never edits that file, and no new run is needed.
+- **A skill could not be used** (a `skill:` line under `Notes`). The agent worked without it. Tell the user which one, and ask whether to go on as it is, or to install it and start that agent again with the same brief.
 - **Toolchain failure** (a `toolchain:` line under `Stopped`). Show the user the failure and wait until it is resolved, then start that agent again with the same brief.
 - **Stopped on `SC-001`.** Show the user what the agent tried and the failure, and decide together:
   - try again, with the same brief;
