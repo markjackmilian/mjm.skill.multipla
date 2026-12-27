@@ -81,6 +81,22 @@ A scenario says what the user does in words that hold on every platform, "choose
 | SC-002 Add an item | pass | pass |
 ```
 
+### Your own way of working
+
+The plugin fixes what keeps the platforms aligned: the spec, the contract and the five rules below. It does not fix how the code gets written. Every platform agent has a work cycle of its own, the test first and then the smallest code that passes it, and that is enough to use the plugin with nothing else installed.
+
+If you already work with skills you like, the agents can work with them too. Init asks which ones, and writes them in `multipla.json`:
+
+```json
+"agent_skills": [
+  { "name": "superpowers:test-driven-development", "when": "writing a test and the code that makes it pass" }
+]
+```
+
+A skill listed there reaches the agent of every platform. One listed inside a platform's entry, under the same key, reaches that agent only, which is where a skill about one toolkit belongs. Any skill installed in your Claude Code can be named: from a plugin, your personal ones, the project's. The example is only an example; the plugin depends on none.
+
+Each agent invokes its skills at the moment you said, and follows them inside its own folder. A skill does not change what an agent may read and write, what the spec says, when a scenario is done, or who commits: where a skill asks for one of those, the agent leaves it out and says so in its report. If a skill is not installed on the machine, the agent works with its own cycle and reports that too. You can change the list at any time by editing `multipla.json`.
+
 Five rules hold everything together:
 
 1. **Spec first.** No code change without a scenario or a brand token that asks for it.
@@ -112,7 +128,7 @@ Run `/multipla:init` in an empty folder. It goes through these steps:
 1. **Languages.** It asks which language to talk in and which language to write the spec in. They can differ: you may talk in Italian and keep the spec in English. Both are saved in `multipla.json`, and every later command uses them. Spec templates exist in English and Italian; for any other language init translates the English one.
 2. **Discovery.** It asks what the product is, who uses it, where and for how long, what they do most, which devices they have and what the product needs from the device. It tells you what it understood and waits for your confirmation.
 3. **Proposal.** It proposes two or three sets of platforms, the recommended one first, each with why it fits, what it costs and what it leaves out, and says which platforms have a pack. You choose one or name your own, including another way of building a platform that has a pack. A platform your machine cannot build is not chosen: init says so and asks whether to start with the others; if none can be built, it stops and creates nothing.
-4. **Settings and toolchains.** It asks the app name, the identifier and each platform's own settings, checks the toolchains of the chosen platforms and installs nothing without your consent.
+4. **Settings and toolchains.** It asks the app name, the identifier and each platform's own settings, and whether the agents should work with skills of yours. It checks the toolchains of the chosen platforms and installs nothing without your consent.
 5. **Scaffold and proof.** It creates the spec and the project of every platform with a pack, has the general agent generate the project of every platform without one, and runs the launch scenario until the matrix is green.
 6. **Product and brand.** It drafts the product description from what you said in the discovery, and reviews the brand tokens with you.
 
@@ -154,6 +170,7 @@ Version 0.1 was run end to end once, on a small shopping-list app: 22 scenarios 
 Version 0.2 replaced the fixed mobile wizard with the two languages, the discovery, the platform proposal, the contract and the platforms without a pack. Its unit tests pass, but they only read text and run the scripts: the new init has not been run end to end yet.
 
 - Only iOS and Android have a pack. No platform without a pack has been built yet: the contract, the general agent and the bootstrap step are untried, on desktop as anywhere else.
+- That a platform agent can invoke a skill from another plugin was checked once, in a real session. Nobody has yet built a feature with agents working that way, so how a skill and the agents' own cycle fit together is untried.
 - A platform must be built and tested on the machine Claude Code runs on. The two packs need macOS.
 - A platform without a pack depends on what the model knows about it, and on that platform having a way to run interface tests unattended.
 - Agent isolation relies on the agents' instructions, not on a technical block. The general agent is told which folder is its own in the brief.

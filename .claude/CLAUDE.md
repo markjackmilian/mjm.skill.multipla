@@ -26,6 +26,8 @@ There is no product type and no closed list of platforms. A product has the set 
 
 Nothing may assume there are only two platforms, only mobile ones, or only packs. No skill names a platform, and `feature`, `fix` and `status` treat both kinds the same; tests check it.
 
+**The plugin fixes what keeps the platforms aligned, not how the code gets written.** It is meant for the public: it must not bind its users to one set of tools or one way of working, and it must work with nothing else installed. Each agent has a work cycle of its own, which is the floor. On top of it the owner of an app may name skills of their own in `multipla.json` (`agent_skills`, for every agent or inside one platform's entry); the skills put them in the brief under `Skills`, and the agent invokes them with the Skill tool. A skill shapes how an agent works inside its folder and never the boundaries, the spec, what done means or who commits. No skill or agent of this plugin may name somebody else's skill as required; a test checks that none is named at all.
+
 An app repository has two languages in `multipla.json`. `conversation_language` is the one the skills talk to the user in; `spec_language` is the one the files of `spec/` are written in, and the matrix labels follow it. They can differ.
 
 Until `multipla.json` is written, `init` keeps the user's answers in `multipla-init.md` in the app repository, so that an interrupted run resumes instead of asking again. It is never committed, and `init` removes it at the end.
@@ -73,13 +75,14 @@ claude --plugin-dir "$PWD"                        # try the plugin; run it from 
 
 `scripts/traceability.py <app repo>` exits with 0 when the matrix is aligned, 1 when it is not, 2 when the app repository itself is broken. The skills rely on these codes.
 
-`scripts/platforms.py catalog` prints the packs, the kind of machine each builds on and where the guides are, for `init`. `scripts/platforms.py active <app repo>` prints the platforms of a repository with their agent, test command and logs, and its two languages; `feature`, `fix` and `status` start from it. It resolves each platform to its pack or to the contract in `multipla.json`, and it is the only place that does.
+`scripts/platforms.py catalog` prints the packs, the kind of machine each builds on and where the guides are, for `init`. `scripts/platforms.py active <app repo>` prints the platforms of a repository with their agent, test command and logs, and its two languages; `feature`, `fix` and `status` start from it, and the `Skills` line of every brief comes from it. It resolves each platform to its pack or to the contract in `multipla.json`, and it is the only place that does.
 
 ## Working here
 
 - **Skills and agents are prose that Claude executes.** Their wording is the behaviour. `scripts/tests/test_plugin_files.py` pins the sentences that matter; when you add a rule to a skill or an agent, add the assertion first.
 - `feature` and `fix` share their "not green" section word for word, and `feature`, `fix` and `status` share their "Platforms and languages" section. Tests check both. Change the copies together.
 - **No skill names a platform**, its agent or its tools. What is true of one platform only goes in its pack: the catalog entry, the setup guide, the template or the agent.
+- **The three agents share their `Skills` section word for word**, and all three have `Skill` among their tools: without it an agent cannot invoke a skill. A test checks both.
 - **The three agents share their work cycle.** A pack changes how a platform is built, never how a scenario is handled; a test pins the sentences that must stay in all three. Change them together.
 - **The unit tests only read text.** They cannot tell whether a skill works. The proof is a real run: load the plugin with `--plugin-dir`, create an app, add a feature, fix a bug, and read what the orchestrator and the agents did. That needs Xcode, XcodeGen, an iOS simulator, the Android SDK and an emulator, and each test run takes minutes.
 - **Scripts** run on Python 3.9 with the standard library only. Skills call them through `${CLAUDE_PLUGIN_ROOT}`, never through a relative path.
@@ -104,6 +107,7 @@ Since that run the fixed mobile wizard became the two languages, the discovery, 
 
 - The new `init` conversation was never held with a person, and nobody has checked how well the proposal follows from the discovery.
 - **No platform without a pack was ever built.** The general agent, the bootstrap step and the contract are prose and unit tests. The first real one, most likely a desktop platform, will show what the contract misses and what the general agent gets wrong without written conventions.
+- **Agents working with the owner's skills are untried.** One real session showed that a plugin agent can invoke a skill from another plugin. Whether an agent then keeps its own cycle and its boundaries while following that skill, and reports what it left out, is only prose so far.
 - The orchestrator decides the contract of such a platform from what it knows. A wrong pattern in `test_name` shows up as tests without a scenario or as scenarios that stay `missing`, not as an error.
 
 The README lists the other limits.
