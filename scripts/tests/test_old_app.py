@@ -151,6 +151,14 @@ class OldAppTest(unittest.TestCase):
         self.assertEqual(o.uncommitted(folder), ["cart.x", "new.x"])
         self.assertEqual(o.changed_since(folder, o.commit_of(folder)), ["cart.x", "new.x"])
 
+    def test_a_folder_whose_name_starts_with_a_space_is_named_as_it_is(self):
+        root = self.larger_repository()
+        put(root, " sp/a", "one\n")
+        git_in(root, "add", "-A")
+        git_in(root, "commit", "-q", "-m", "start")
+        put(root, " sp/a", "two\n")
+        self.assertEqual(o.uncommitted(root / " sp"), ["a"])
+
     def test_git_looks_at_the_folder_it_is_given(self):
         self.commit()
         expected = o.commit_of(self.old)
@@ -171,11 +179,12 @@ class OldAppTest(unittest.TestCase):
 
     def test_without_git_nothing_is_known_and_nothing_breaks(self):
         self.commit()
+        commit = o.commit_of(self.old)
         path = os.environ["PATH"]
         self.addCleanup(os.environ.__setitem__, "PATH", path)
         os.environ["PATH"] = ""
         self.assertIsNone(o.commit_of(self.old))
-        self.assertIsNone(o.changed_since(self.old, "HEAD"))
+        self.assertIsNone(o.changed_since(self.old, commit))
         self.assertEqual(o.files_of(self.old), ["art/logo.png", "lib/cart.x"])
 
     def test_a_seal_sees_a_file_that_was_touched_and_not_what_git_does(self):

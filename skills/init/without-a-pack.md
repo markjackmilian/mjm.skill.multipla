@@ -8,7 +8,7 @@ Here your own knowledge of the platform is all there is. Where you are not sure 
 
 ## Settings
 
-- **Key.** The name of the platform's folder: lowercase letters, digits and hyphens, starting with a letter, such as `macos` or `windows`. Not `spec` or `trace`. Use the key of the pack when this is another way of building that platform.
+- **Key.** The name of the platform's folder: lowercase letters, digits and hyphens, starting with a letter, such as `macos` or `windows`. Not `spec`, `trace` or `port`. Use the key of the pack when this is another way of building that platform.
 - **Label** (`label`). The name of the platform as the matrix shows it.
 - **Built with** (`built_with`). The language and the interface toolkit, in one line. Propose first what the maker of the platform provides for native apps, because native code is the point of this plugin; take another choice if the user asks for it.
 - **Tested with** (`tested_with`). The tool that runs the interface tests from a command line. It is the one you check under **Toolchain**; write it here so that the agent uses that one and no other.

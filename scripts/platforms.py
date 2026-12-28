@@ -49,7 +49,7 @@ RESULT_FORMATS = ("junit", "xcresult")
 CONTRACT_FIELDS = ("tests", "test_name", "results", "results_format", "logs")
 
 # Folders of an app repository that no platform may take.
-RESERVED_KEYS = frozenset({"spec", "trace"})
+RESERVED_KEYS = frozenset({"spec", "trace", "port"})
 
 
 class RepositoryError(Exception):

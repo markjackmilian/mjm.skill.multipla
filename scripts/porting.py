@@ -1,0 +1,422 @@
+#!/usr/bin/env python3
+"""The porting map: what an old app does, what the user decided, and what covers it.
+
+port/map.json holds one entry per thing the old app does or shows. This script joins
+what the reader found into the map. It reads the old app and never writes to it.
+
+    porting.py [repo] --source <folder>           where the old app is on this machine
+    porting.py [repo] --pin                       the old app was read as it is now
+    porting.py [repo] --brief <name> [<folder>...]  what a reader needs, in port/.brief
+    porting.py [repo] --untouched                 has the old app changed since the brief
+    porting.py [repo] --join                      take in what the readers wrote
+    porting.py [repo] --show <feature or P-nnn>...
+
+An option exits with 0 once it is done and with 2 when it was refused, and then nothing
+was written; --untouched exits with 1 when the old app changed.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Dict, Iterable, List, Optional, Tuple
+
+import old_app
+import platforms as catalog
+
+PORT = "port"
+MAP = PORT + "/map.json"
+SOURCE = PORT + "/.source"
+SEAL = PORT + "/.seal.json"
+BRIEFS = PORT + "/.brief"
+INVENTORY = PORT + "/inventory"
+IGNORED_BY_GIT = ".source\n.seal.json\n.brief/\ninventory/\n"
+
+KINDS = ("screen", "navigation", "rule", "data", "text", "brand", "device", "accessibility")
+KEEP, CHANGE, DROP = "keep", "change", "drop"
+DECISIONS = (KEEP, CHANGE, DROP)
+# What a reader writes about an entry. The rest belongs to the user and to the port.
+READ = ("kind", "feature", "what", "evidence", "differs_by_system", "doubt", "out_of_scope")
+
+ID = re.compile(r"P-\d{3,}")
+FEATURE = re.compile(r"[a-z][a-z0-9-]*")
+# How many files a list shows before it only counts them.
+SHOWN = 40
+
+PortError = catalog.RepositoryError
+
+
+# The old app
+
+
+def touched(repo: Path, old: Path) -> List[str]:
+    """The files of the old app that are not as they were at the last brief."""
+    before = read_json(repo / SEAL, SEAL)
+    if before is None:
+        raise PortError("there is no brief to compare the old app with: run --brief first")
+    now = old_app.seal_of(old)
+    return sorted(name for name in set(before) | set(now) if before.get(name) != now.get(name))
+
+
+def where_is(repo: Path) -> Optional[Path]:
+    """Where the old app is on this machine, or None when nobody said or it is not there."""
+    path = repo / SOURCE
+    if not path.is_file():
+        return None
+    old = Path(path.read_text(encoding="utf-8").strip())
+    return old if old.is_dir() else None
+
+
+def needed(repo: Path) -> Path:
+    old = where_is(repo)
+    if old is None:
+        raise PortError("the old app is not on this machine: say where it is with --source")
+    return old
+
+
+# The map
+
+
+def read_json(path: Path, name: str) -> Optional[dict]:
+    if not path.is_file():
+        return None
+    try:
+        content = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise PortError("%s is not valid JSON: %s" % (name, error))
+    if not isinstance(content, dict):
+        raise PortError("%s does not contain a JSON object" % name)
+    return content
+
+
+def write_json(path: Path, content: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(content, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def text_or_none(value: object) -> bool:
+    return value is None or (isinstance(value, str) and bool(value.strip()))
+
+
+def problems_of_reading(entry: dict) -> List[str]:
+    """What is wrong with the part of an entry a reader writes."""
+    problems = []
+    if entry.get("kind") not in KINDS:
+        problems.append("kind must be one of %s: %r" % (", ".join(KINDS), entry.get("kind")))
+    if not isinstance(entry.get("feature"), str) or not FEATURE.fullmatch(entry["feature"]):
+        problems.append(
+            "feature must be lowercase letters, digits and hyphens: %r" % (entry.get("feature"),)
+        )
+    if not isinstance(entry.get("what"), str) or not entry["what"].strip():
+        problems.append("what must say what the old app does")
+    evidence = entry.get("evidence")
+    if not isinstance(evidence, list) or not evidence:
+        problems.append("evidence must list at least one place, such as lib/cart.x:48-52")
+    else:
+        for citation in evidence:
+            if old_app.parts_of(citation) is None:
+                problems.append("evidence must be <path in the old app>:<line>: %r" % (citation,))
+    for name in ("differs_by_system", "doubt", "out_of_scope"):
+        if not text_or_none(entry.get(name)):
+            problems.append("%s must be a text or null: %r" % (name, entry.get(name)))
+    return problems
+
+
+def problems_of_decision(entry: dict) -> List[str]:
+    """What is wrong with the part of an entry the port writes."""
+    problems = []
+    decision, covered = entry.get("decision"), entry.get("covered_by", [])
+    if decision is not None and decision not in DECISIONS:
+        problems.append("decision must be one of %s: %r" % (", ".join(DECISIONS), decision))
+    if not text_or_none(entry.get("reason")):
+        problems.append("reason must be a text or null: %r" % (entry.get("reason"),))
+    if decision in (CHANGE, DROP) and not entry.get("reason"):
+        problems.append("%s needs a reason" % decision)
+    if decision in (KEEP, CHANGE) and entry.get("out_of_scope"):
+        problems.append("it is out of scope, so it can only be dropped")
+    if not isinstance(covered, list) or not all(isinstance(name, str) for name in covered):
+        problems.append("covered_by must be a list of names")
+    return problems
+
+
+def problems_of_exclusion(line: object) -> List[str]:
+    if (
+        isinstance(line, dict)
+        and all(isinstance(line.get(name), str) and line[name].strip() for name in ("path", "reason"))
+    ):
+        return []
+    return ["an ignored line needs a path and a reason: %r" % (line,)]
+
+
+def check_map(port: dict) -> None:
+    problems = []
+    source = port.get("source")
+    if not isinstance(source, dict) or not isinstance(source.get("read_on"), str):
+        problems.append("source must say when the old app was read")
+    elif not text_or_none(source.get("commit")) or not isinstance(source.get("uncommitted", []), list):
+        problems.append("source must hold a commit or null, and the uncommitted files as a list")
+    if not text_or_none(port.get("closed")):
+        problems.append("closed must be a date or null")
+    for name in ("order", "ignored", "entries"):
+        if not isinstance(port.get(name, []), list):
+            raise PortError("%s: %s must be a list" % (MAP, name))
+    for line in port.get("ignored", []):
+        problems += problems_of_exclusion(line)
+    seen = set()
+    for index, entry in enumerate(port.get("entries", [])):
+        if not isinstance(entry, dict) or not ID.fullmatch(str(entry.get("id"))):
+            problems.append("entries[%d] has no ID such as P-012" % index)
+            continue
+        if entry["id"] in seen:
+            problems.append("%s is there twice" % entry["id"])
+        seen.add(entry["id"])
+        for problem in problems_of_reading(entry) + problems_of_decision(entry):
+            problems.append("%s: %s" % (entry["id"], problem))
+    if problems:
+        raise PortError("%s is broken:\n- %s" % (MAP, "\n- ".join(problems)))
+
+
+def load_map(repo: Path) -> dict:
+    port = read_json(repo / MAP, MAP)
+    if port is None:
+        raise PortError("%s not found in %s: no port was started here" % (MAP, repo))
+    for name, default in (("closed", None), ("order", []), ("ignored", []), ("entries", [])):
+        port.setdefault(name, default)
+    check_map(port)
+    return port
+
+
+def save_map(repo: Path, port: dict) -> None:
+    check_map(port)
+    write_json(repo / MAP, port)
+
+
+def today() -> str:
+    return datetime.date.today().isoformat()
+
+
+def shown(names: List[str]) -> str:
+    text = ", ".join(names[:SHOWN])
+    return text if len(names) <= SHOWN else "%s and %d more" % (text, len(names) - SHOWN)
+
+
+def set_source(repo: Path, folder: str) -> List[str]:
+    old = Path(folder).expanduser().resolve()
+    if not old.is_dir():
+        raise PortError("--source: %s is not a folder" % old)
+    if old == repo or old in repo.parents or repo in old.parents:
+        raise PortError(
+            "--source: the old app and the new one need folders of their own, one not inside the"
+            " other: %s and %s" % (old, repo)
+        )
+    base = repo / PORT
+    base.mkdir(parents=True, exist_ok=True)
+    (base / ".gitignore").write_text(IGNORED_BY_GIT, encoding="utf-8")
+    (repo / SOURCE).write_text("%s\n" % old, encoding="utf-8")
+    lines = ["old app: %s" % old]
+    if not (repo / MAP).is_file():
+        port = {"source": {}, "closed": None, "order": [], "ignored": [], "entries": []}
+        lines += pin(repo, port, old)
+    return lines
+
+
+def pin(repo: Path, port: dict, old: Path) -> List[str]:
+    """Record which state of the old app the entries describe."""
+    commit = old_app.commit_of(old)
+    pending = old_app.uncommitted(old) if commit else []
+    if commit is None or pending is None:
+        commit, pending = None, []
+    port["source"] = {"commit": commit, "read_on": today(), "uncommitted": pending}
+    save_map(repo, port)
+    if commit is None:
+        return ["git does not follow this folder: later changes to the old app cannot be detected"]
+    lines = ["commit: %s" % commit]
+    if pending:
+        lines.append("uncommitted changes: %s" % shown(pending))
+    return lines
+
+
+def brief(repo: Path, port: dict, name: str, folders: List[str]) -> List[str]:
+    """Write what a reader starts from, and remember how the old app was before it ran."""
+    if not FEATURE.fullmatch(name):
+        raise PortError("--brief: the name must be lowercase letters, digits and hyphens: %r" % name)
+    old = needed(repo)
+    prefixes = [folder.strip("/") + "/" for folder in folders if folder.strip("/.")]
+    files = [
+        path for path in old_app.files_of(old)
+        if not prefixes or any(path.startswith(prefix) for prefix in prefixes)
+    ]
+    if not files:
+        raise PortError("--brief: the old app has no file there: %s" % ", ".join(folders or [str(old)]))
+    entries = [
+        {key: entry.get(key) for key in ("id",) + READ}
+        for entry in port["entries"] if entry["feature"] == name
+    ]
+    path = "%s/%s.json" % (BRIEFS, name)
+    write_json(repo / path, {"files": files, "entries": entries})
+    write_json(repo / SEAL, old_app.seal_of(old))
+    lines = sum(old_app.lines_in(old / file) or 0 for file in files)
+    return ["brief: %s" % path, "%d files, %d lines, %d entries" % (len(files), lines, len(entries))]
+
+
+def read_inventory(path: Path, name: str, old: Path, known: Iterable[str]) -> Tuple[dict, List[str]]:
+    """One file of a reader, with everything that is wrong with it."""
+    content = read_json(path, name) or {}
+    problems = []
+    for part in ("entries", "ignored"):
+        if not isinstance(content.setdefault(part, []), list):
+            return content, ["%s: %s must be a list" % (name, part)]
+    for line in content["ignored"]:
+        problems += ["%s: %s" % (name, problem) for problem in problems_of_exclusion(line)]
+    for index, entry in enumerate(content["entries"]):
+        where = "%s: entries[%d]" % (name, index)
+        if not isinstance(entry, dict):
+            problems.append("%s is not a JSON object" % where)
+            continue
+        if entry.get("id") is not None and entry["id"] not in known:
+            problems.append("%s: %r is not in the map" % (where, entry["id"]))
+        if entry.get("withdrawn") is not None:
+            if entry.get("id") is None or not text_or_none(entry["withdrawn"]):
+                problems.append("%s: an entry is withdrawn by its ID, with the reason" % where)
+            continue
+        found = problems_of_reading(entry)
+        if not found:
+            cited = (old_app.problem_of_citation(old, citation) for citation in entry["evidence"])
+            found = [problem for problem in cited if problem]
+        problems += ["%s: %s" % (where, problem) for problem in found]
+    return content, problems
+
+
+def join(repo: Path, port: dict) -> List[str]:
+    """Take what the readers wrote into the map. All of it, or nothing."""
+    old = needed(repo)
+    paths = sorted((repo / INVENTORY).glob("*.json"))
+    if not paths:
+        raise PortError("%s holds nothing to join" % INVENTORY)
+    changed = touched(repo, old)
+    if changed:
+        raise PortError("the old app changed while it was read: %s" % shown(changed))
+    by_id = {entry["id"]: entry for entry in port["entries"]}
+    contents, problems = [], []
+    for path in paths:
+        name = path.relative_to(repo).as_posix()
+        content, wrong = read_inventory(path, name, old, by_id)
+        contents.append(content)
+        problems += wrong
+    if problems:
+        raise PortError("nothing was joined:\n- %s" % "\n- ".join(problems))
+    added, corrected, reopened, withdrawn = [], [], [], []
+    for content in contents:
+        for line in content["ignored"]:
+            if line["path"] not in [known["path"] for known in port["ignored"]]:
+                port["ignored"].append({"path": line["path"], "reason": line["reason"]})
+        for raw in content["entries"]:
+            if raw.get("withdrawn") is not None:
+                entry = by_id[raw["id"]]
+                entry.update(decision=DROP, reason="not in the old app: %s" % raw["withdrawn"])
+                withdrawn.append(entry["id"])
+                continue
+            reading = {name: raw.get(name) for name in READ}
+            if raw.get("id") is None:
+                if any({name: entry.get(name) for name in READ} == reading for entry in port["entries"]):
+                    continue  # An interrupted join took it in already.
+                number = max([int(known[2:]) for known in by_id] or [0]) + 1
+                entry = dict({"id": "P-%03d" % number}, **reading)
+                entry.update(decision=None, reason=None, covered_by=[])
+                port["entries"].append(entry)
+                by_id[entry["id"]] = entry
+                added.append(entry["id"])
+                continue
+            entry = by_id[raw["id"]]
+            if {name: entry.get(name) for name in READ} == reading:
+                continue
+            asks = reading["doubt"] is not None and reading["doubt"] != entry.get("doubt")
+            leaves = reading["out_of_scope"] is not None and not entry.get("out_of_scope")
+            if entry.get("decision") in (KEEP, CHANGE) and (asks or leaves):
+                entry.update(decision=None, reason=None)
+                reopened.append(entry["id"])
+            entry.update(reading)
+            corrected.append(entry["id"])
+    save_map(repo, port)
+    for path in paths:
+        path.unlink()
+    return [
+        "%s: %s" % (label, ", ".join(ids) or "none")
+        for label, ids in (("added", added), ("corrected", corrected),
+                           ("to decide again", reopened), ("withdrawn", withdrawn))
+    ]
+
+
+def select(port: dict, target: str, option: str) -> List[dict]:
+    found = [entry for entry in port["entries"] if target in (entry["id"], entry["feature"])]
+    if not found:
+        raise PortError("%s: %s is neither an entry nor a feature of the map" % (option, target))
+    return found
+
+
+def show(port: dict, targets: List[str]) -> List[str]:
+    lines = []
+    for target in targets:
+        for entry in select(port, target, "--show"):
+            lines.append(
+                "%s %s, %s, %s: %s"
+                % (entry["id"], entry["feature"], entry["kind"],
+                   entry.get("decision") or "to decide", entry["what"])
+            )
+            lines.append("  evidence: %s" % ", ".join(entry["evidence"]))
+            for name in ("differs_by_system", "doubt", "out_of_scope", "reason"):
+                if entry.get(name):
+                    lines.append("  %s: %s" % (name.replace("_", " "), entry[name]))
+            if entry.get("covered_by"):
+                lines.append("  covered by: %s" % ", ".join(entry["covered_by"]))
+    return lines
+
+
+def act(repo: Path, args: argparse.Namespace) -> List[str]:
+    """Do what one option asks, and say what was done."""
+    port = load_map(repo) if (repo / MAP).is_file() or args.source is None else None
+    if port is not None and port["closed"] and args.show is None:
+        raise PortError("the port was closed on %s: its map is a record" % port["closed"])
+    if args.source is not None:
+        return set_source(repo, args.source)
+    assert port is not None
+    if args.pin:
+        return pin(repo, port, needed(repo))
+    if args.brief is not None:
+        return brief(repo, port, args.brief[0], args.brief[1:])
+    if args.join:
+        return join(repo, port)
+    return show(port, args.show)
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="The port of an old app to a multipla app.")
+    parser.add_argument(
+        "repo", nargs="?", default=".", help="app repository (default: current directory)"
+    )
+    only = parser.add_mutually_exclusive_group(required=True)
+    only.add_argument("--source", metavar="FOLDER", help="where the old app is on this machine")
+    only.add_argument("--pin", action="store_true", help="the old app was read as it is now")
+    only.add_argument("--brief", nargs="+", metavar="NAME", help="write what a reader starts from")
+    only.add_argument("--untouched", action="store_true", help="is the old app as at the brief")
+    only.add_argument("--join", action="store_true", help="take in what the readers wrote")
+    only.add_argument("--show", nargs="+", metavar="ENTRY", help="print entries in full")
+    args = parser.parse_args(argv)
+    repo = Path(args.repo).resolve()
+    try:
+        if args.untouched:
+            changed = touched(repo, needed(repo))
+            print("changed: %s" % shown(changed) if changed else "the old app is as it was")
+            return 1 if changed else 0
+        print("\n".join(act(repo, args)))
+    except (PortError, OSError) as error:
+        print("porting: %s" % error, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

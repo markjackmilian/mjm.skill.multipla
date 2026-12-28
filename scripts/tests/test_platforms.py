@@ -179,6 +179,9 @@ class ActivePlatformsTest(unittest.TestCase):
         for key in ("Windows", "win dows", "../win", "1win", "", "win.ui"):
             with self.subTest(key=key):
                 self.assert_rejected({key: DESKTOP}, "lowercase")
+        self.assertEqual(p.RESERVED_KEYS, {"spec", "trace", "port"})
+        guide = p.CONTRACT_GUIDE.read_text(encoding="utf-8")
+        self.assertIn("Not `spec`, `trace` or `port`.", guide)
         for key in sorted(p.RESERVED_KEYS):
             with self.subTest(key=key):
                 self.assert_rejected({key: DESKTOP}, key, "reserved")

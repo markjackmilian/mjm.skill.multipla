@@ -60,7 +60,7 @@ def uncommitted(old: Path) -> Optional[List[str]]:
     if listed is None or prefix is None:
         return None
     # Status names start at the root of the repository: the folder's own prefix comes off.
-    base = prefix[0].strip() if prefix else ""
+    base = prefix[0].rstrip("\n") if prefix else ""
     names = []
     for entry in listed:
         name = entry[3:]
