@@ -13,17 +13,23 @@ from typing import Dict, List, Optional, Tuple
 
 # Evidence: a path in the old app, with a line or a range of lines.
 CITATION = re.compile(r"(?P<path>.+?)(?::(?P<first>\d+)(?:-(?P<last>\d+))?)?")
+# A commit, as a hash and nothing else: a name starting with "-" would be read as an option.
+COMMIT = re.compile(r"[0-9a-f]{7,64}")
+# Variables that would send git to another repository than the folder it is given.
+GIT_LOCAL = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX")
 
 
 def git(folder: Path, *arguments: str) -> Optional[List[str]]:
     """The names a git command lists, or None when git does not answer. It writes nothing."""
+    env = {name: value for name, value in os.environ.items() if name not in GIT_LOCAL}
+    env["GIT_OPTIONAL_LOCKS"] = "0"
     try:
         run = subprocess.run(
             ["git", "-c", "core.fsmonitor=false"] + list(arguments),
             cwd=str(folder),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"),
+            env=env,
         )
     except OSError:
         return None
@@ -32,19 +38,42 @@ def git(folder: Path, *arguments: str) -> Optional[List[str]]:
     return [os.fsdecode(name) for name in run.stdout.split(b"\0") if name]
 
 
+def tracks_any(old: Path) -> bool:
+    """Whether git tracks a file of this folder. False when git cannot say."""
+    return bool(git(old, "ls-files", "-z"))
+
+
 def commit_of(old: Path) -> Optional[str]:
+    """The commit the folder is at, or None when git tracks no file of it, or has no commit."""
+    if not tracks_any(old):
+        return None
     found = git(old, "rev-parse", "HEAD")
     return found[0].strip() if found else None
 
 
-def uncommitted(old: Path) -> List[str]:
-    changed = git(old, "diff", "--name-only", "--no-renames", "--relative", "-z", "HEAD") or []
-    new = git(old, "ls-files", "-z", "--others", "--exclude-standard") or []
-    return sorted(set(changed + new))
+def uncommitted(old: Path) -> Optional[List[str]]:
+    """The files of the folder that differ from the last commit or are new, or None when git cannot tell."""
+    if not tracks_any(old):
+        return None
+    listed = git(old, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--", ".")
+    prefix = git(old, "rev-parse", "--show-prefix")
+    if listed is None or prefix is None:
+        return None
+    # Status names start at the root of the repository: the folder's own prefix comes off.
+    base = prefix[0].strip() if prefix else ""
+    names = []
+    for entry in listed:
+        name = entry[3:]
+        names.append(name[len(base):] if name.startswith(base) else name)
+    return sorted(names)
 
 
 def files_of(old: Path) -> List[str]:
-    """The files of the old app: those git knows or would know, else all but hidden ones."""
+    """The files of the old app: those git knows or would know, else all but hidden ones.
+
+    When git lists nothing the folder is walked: an old app that a larger repository ignores,
+    or never added, still has files, and git's silence does not make them go away.
+    """
     listed = git(old, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
     names = set()
     if listed:
@@ -80,16 +109,34 @@ def seal_of(old: Path) -> Dict[str, List[int]]:
 
 
 def changed_since(old: Path, commit: str) -> Optional[List[str]]:
-    """The files that are not as they were at a commit, or None when git cannot tell."""
-    return git(old, "diff", "--name-only", "--no-renames", "--relative", "-z", commit)
+    """The files that are not as they were at a commit, or None when git cannot tell.
+
+    Tree against tree, and the uncommitted files: git never reads the index for it.
+    """
+    if not isinstance(commit, str) or not COMMIT.fullmatch(commit) or commit_of(old) is None:
+        return None
+    committed = git(old, "diff-tree", "-r", "--name-only", "--no-renames", "--relative", "-z", commit, "HEAD", "--")
+    working = uncommitted(old)
+    if committed is None or working is None:
+        return None
+    return sorted(set(committed) | set(working))
 
 
 def lines_in(path: Path) -> Optional[int]:
-    """How many lines a text file has, or None when it is not text."""
+    """How many lines a file has, counted in bytes, or None when it is not text.
+
+    A file with a NUL byte is not text. A last line without a newline still counts.
+    """
     try:
-        return len(path.read_text(encoding="utf-8").splitlines())
-    except UnicodeDecodeError:
+        data = path.read_bytes()
+    except OSError:
         return None
+    if b"\0" in data:
+        return None
+    count = data.count(b"\n")
+    if data and not data.endswith(b"\n"):
+        count += 1
+    return count
 
 
 def parts_of(citation: object) -> Optional[Tuple[str, Optional[int], Optional[int]]]:
@@ -105,8 +152,15 @@ def parts_of(citation: object) -> Optional[Tuple[str, Optional[int], Optional[in
 
 
 def problem_of_citation(old: Path, citation: str) -> Optional[str]:
-    path, first, last = parts_of(citation) or ("", None, None)
-    if not (old / path).is_file():
+    parts = parts_of(citation)
+    if parts is None:
+        return "%r is not a citation: a path, then optionally :line or :first-last" % (citation,)
+    path, first, last = parts
+    try:
+        found = (old / path).is_file()
+    except (OSError, ValueError):  # A name too long for the system, or one with a NUL byte.
+        found = False
+    if not found:
         return "%s is not a file of the old app" % path
     count = lines_in(old / path)
     if count is None:
