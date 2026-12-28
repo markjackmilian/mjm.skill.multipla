@@ -45,6 +45,8 @@ Work in the current directory, and look at what it already holds.
 
 **It contains `multipla-init.md` and no `multipla.json`.** An earlier init stopped before the configuration was written. Read the file, tell the user what it holds and ask whether it still stands. Then resume at the first of steps 2 to 6 it has no answer for, reading the guide of each chosen platform if the platforms are already chosen.
 
+**The first line of `multipla-init.md` names `/multipla:port`.** The product comes from an existing app that is being ported, and the folder `port/` belongs to that port: leave it alone and out of every commit. What the file calls confirmed is an answer. What it calls a proposal is a default: ask for it in its own step, the platforms in step 4. In step 12 write the brand values the file holds in `spec/brand/tokens.json` and show them, instead of asking for them. At step 13 show the matrix and go back to `/multipla:port`: offer no first feature.
+
 **It contains `spec/` and no `multipla.json`.** Say the folder is not empty and ask for another one.
 
 ### 2. Languages

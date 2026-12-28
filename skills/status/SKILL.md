@@ -63,4 +63,12 @@ Talk to the user in the language `conversation_language` names; when it is not s
 
    Exit code 2 means the references cannot be read. Report the message as it is.
 
-7. Change nothing. This skill only reports.
+7. When `port/map.json` is there, an existing app is or was being brought over. Run its check:
+
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/porting.py" .
+   ```
+
+   When it says that the port was closed, say nothing about it. Otherwise tell the user, feature by feature and without entry IDs, how much is still to decide, to bring over and to align, and that asking to go on with the port continues it. When the old app is not on this machine, say that this part could not be checked. Exit code 2 means the map or the repository is broken. Report the message as it is.
+
+8. Change nothing. This skill only reports.

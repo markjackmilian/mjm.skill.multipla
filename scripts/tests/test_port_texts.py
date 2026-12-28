@@ -202,5 +202,35 @@ class AskingTest(unittest.TestCase):
             self.assertNotIn("port/", text, name)
 
 
+class OtherSkillsTest(unittest.TestCase):
+    def test_init_takes_what_the_port_knows_and_hands_back(self):
+        text = read("skills", "init", "SKILL.md")
+        notes = between(text, "**The first line of `multipla-init.md` names `/multipla:port`.**", "\n\n")
+        self.assertIn("What it calls a proposal is a default", notes)
+        self.assertIn("write the brand values the file holds in `spec/brand/tokens.json` and show them", notes)
+        self.assertIn("go back to `/multipla:port`", notes)
+
+    def test_feature_starts_from_a_draft_and_still_asks_for_approval(self):
+        text = between(read("skills", "feature", "SKILL.md"), "**A draft handed over by `/multipla:port`.**", "\n\n")
+        self.assertIn("ask its open questions, one at a time", text)
+        self.assertIn("never enter the spec", text)
+        self.assertIn("The approval of step 4 is asked as always", text)
+        self.assertIn("put that line in every brief of step 5", text)
+
+    def test_feature_asks_the_old_app_before_the_user_while_a_port_is_open(self):
+        text = between(read("skills", "feature", "SKILL.md"), "Collect all questions", "\n\n")
+        self.assertIn("`${CLAUDE_PLUGIN_ROOT}/skills/port/ask-the-old-app.md`", text)
+        self.assertIn("before you ask the user", text)
+
+    def test_status_shows_an_open_port(self):
+        text = read("skills", "status", "SKILL.md")
+        self.assertIn('"${CLAUDE_PLUGIN_ROOT}/scripts/porting.py" .', text)
+        self.assertIn("When it says that the port was closed, say nothing about it", text)
+        self.assertIn("8. Change nothing.", text)
+
+    def test_an_app_repository_sends_a_port_to_the_entry_skill(self):
+        self.assertIn("going on with the port of an old app", read("templates", "repo", "CLAUDE.md"))
+
+
 if __name__ == "__main__":
     unittest.main()

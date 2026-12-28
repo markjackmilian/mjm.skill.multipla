@@ -169,6 +169,8 @@ When only the brand changes, agree on the new token values and go to step 3; no 
 
 When only the look of a screen changes, agree on the words of `spec/ui/<screen>.md`, or on the picture the user gives, and go to step 3; a new scenario is needed only when no scenario brings the app to the state the reference shows. A screen that differs from a look already approved is a bug: continue with `/multipla:fix`.
 
+**A draft handed over by `/multipla:port`.** A file in `port/drafts/` holds the rules, the screens, the scenarios and the look of a feature the user already decided to have. Start from it instead of asking from the beginning: ask its open questions, one at a time, and what the checks of step 3 find unclear. In step 3 write its rules, screens and scenarios in the spec, give the scenarios their numbers, write each layout of `Look` in `spec/ui/` and copy its pictures there. Its last two parts, `Open questions` and `Entries`, never enter the spec, and nothing in the spec or in a brief names the old app or `port/`. The approval of step 4 is asked as always. When the draft says `Brand: changed`, put that line in every brief of step 5.
+
 Read `spec/product.md` and the existing files in `spec/features/`. Talk about behaviour only: no frameworks, no platform names, and no layouts unless the user asks for a look. Ask one question at a time until you can write:
 
 - **Rules**: the business rules, one per line.
@@ -277,7 +279,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" . --confirm <platform ke
 
 Give it the scenarios of the brief that the report lists as `pass`, and leave out a platform that has none. Never record a scenario its agent did not report as `pass`. The command also prints the matrix; an exit code of 1 is normal while reports are still open.
 
-Collect all questions, settle them in the spec, then dispatch again.
+Collect all questions, settle them in the spec, then dispatch again. While a port is open, that is when `port/drafts/` holds a file, look up each spec question and each `choice:` in the old app before you ask the user, as `${CLAUDE_PLUGIN_ROOT}/skills/port/ask-the-old-app.md` says.
 
 - **Spec questions.** Put each question to the user, write the answer into the spec, commit it as `spec: clarify SC-<nnn>`, and dispatch again every platform that scenario applies to, with the ID under `Changed`. Do this even for platforms that did not ask: they may have guessed differently.
 - **Stopped.** Show the user the scenario, what the agent tried and the failure. Decide together: clarify the spec and dispatch again with the ID under `Changed`; or take the scenario out of the spec for now, commit that as `spec: postpone SC-<nnn>`, and dispatch every platform it applied to with the ID under `Removed`; or stop here, leaving the work uncommitted and the matrix red. If the scenario existed before this change, do not take it out: restore its previous text instead, commit that as `spec: restore SC-<nnn>`, and dispatch with the ID under `Changed`.
