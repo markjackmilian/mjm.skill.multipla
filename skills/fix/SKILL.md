@@ -52,14 +52,14 @@ A screen can have visual references: named pictures, such as `cart.full.light`, 
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" .
 ```
 
-It exits with 0 when every look is approved, 1 when one is not, 2 when the references cannot be read: then correct what the message names, wherever it says (a layout file, the `Reference` line of a scenario or `trace/ui/notes.json`), and run it again. When the correction changes what a screen should look like, it is the user's to approve. The labels follow `spec_language`; in Italian they are `approvato`, `da rivedere`, `cambiato` and `manca`.
+It exits with 0 when every look is approved, 1 when one is not, 2 when the references cannot be read or a picture contradicts its source: then correct what the message names, wherever it says (a layout file, a picture, the `Reference` line of a scenario or `trace/ui/notes.json`), and run it again. When the correction changes what a screen should look like, it is the user's to approve. The labels follow `spec_language`; in Italian they are `approvato`, `da rivedere`, `cambiato` and `manca`.
 
 Many repositories have no references. When the check exits with 0 and says there are none, go on and say nothing about looks, pictures or references to the user.
 
 When it exits with 1:
 
 1. **`missing`.** The list under the table says why. No scenario names the reference: add the line `- Reference: <reference>` to the scenario that reaches that state, or write that scenario, with the user's approval as for any change of the spec. No captures folder in the contract: add `"captures": "<platform key>/build/captures"` to that platform's contract in `multipla.json`, show it to the user and commit it as `chore: contract of <platform key>`. No capture, or one older than the code: run that platform's test command. Where a capture is still not there after the run, dispatch that platform's agent with the scenario under `Changed`.
-2. **`to review` and `changed`.** The list under the table gives the files of each pair. Start one `multipla:ui-reviewer` agent per pair, all in the same message, with this brief and nothing else:
+2. **`to review` and `changed`.** The list under the table gives, for each pair, its files and a short digest of its capture. Start one `multipla:ui-reviewer` agent per pair, all in the same message, with this brief and nothing else:
 
    ```
    Repository: <absolute path>
@@ -70,30 +70,59 @@ When it exits with 1:
    Layout: <the layout file of the list>
    ```
 
-   Read `Unclear` in every report, whatever the verdict says, "same" included. When a file was missing or could not be read, put that right and have the pair reviewed again. A pair that was not compared is never shown as reviewed. A difference the reviewer is not sure of is a note for the user, never a defect to send back. When the picture and the words of the layout disagree, ask the user which one holds; never choose between them yourself. If the picture holds, correct the words; if the user gives a new picture, put it in place; then have the pair reviewed again. If the words hold and there is no new picture, first add to the layout what the picture shows that still holds and the words do not say, with the user's approval, then set the picture aside:
+   Read `Unclear` in every report, whatever the verdict says, "same" included:
 
-   ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" . --supersede <reference>
-   ```
+   - **A file was missing or could not be read.** Put that right and have the pair reviewed again. A pair that was not compared is never shown as reviewed.
+   - **A doubt.** A difference the reviewer is not sure of is a note for the user, never a defect to send back.
+   - **The picture and the words disagree.** When the picture and the words of the layout disagree, ask the user which one holds; never choose between them yourself. Then do what the answer asks, and have the pair reviewed again:
+     - The picture holds: correct the words.
+     - The user gives a new picture: follow **A new picture**.
+     - The words hold and there is no new picture: follow **Setting a picture aside**.
 
-   The reference is then reviewed again on every platform, and its earlier approvals lapse: tell the user.
-
-3. **Defects.** Do not send back a defect the agent reported on a `look:` line, one already visible in the capture approved before (`trace/ui/<platform key>/<reference>.png`) that this change did not ask to alter, or one already visible in the capture the user saw on the page and did not name: it is a note for the user, who accepts it or asks for another attempt. For the others, dispatch the platform's agent again with `Implement: none`, `Changed: none`, `Removed: none` and one line `Look: <reference>: <the defects, in the words of the reviewer>` per reference, then run both checks again. After the first round, review again only the pairs whose capture or reference changed since their last review. After three rounds on the same reference stop correcting and let the user choose: accept it as it is; try again in their words, with the count starting over; change the words or the picture; or stop here, with the work uncommitted, and say so.
+3. **Defects.** Do not send back a defect the agent reported on a `look:` line, one already visible in the capture approved before (`trace/ui/<platform key>/<reference>.png`) that this change did not ask to alter, or one already visible in the capture the user saw on the page and did not name: it is a note for the user, who accepts it or asks for another attempt. For the others, dispatch the platform's agent again with `Implement: none`, `Changed: none`, `Removed: none` and one line `Look: <reference>: <the defects, in the words of the reviewer>` per reference, then run both checks again. After the first round, review again only the pairs whose capture or reference changed since their last review: a capture whose digest is still the one of its last review did not change. After three rounds on the same reference stop correcting and let the user choose: accept it as it is; try again in their words, with the count starting over; change the words or the picture; or stop here, with the work uncommitted, and say so.
 4. **What is left.** Keep each difference that remains for the user, the reviewer's allowed ones and the agent's `look:` notes too. Write them in the language the user talks:
 
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" . --note <platform key> <reference> "<difference>"
    ```
 
+   Keep the double quotes around the text, and write no backtick, dollar sign, backslash or double quote in it, because the shell would change it: an identifier is written plain, as in cart.title. Repeat `--note` in the same command to record several differences.
+
    This command exits with 0 once the note is recorded, also while the look is not approved. A note is for what the user should see on the page: never write one to try the command.
 
-5. **The user approves.** Ask the user to open `trace/ui/review.html`, which shows every pair side by side with its differences. Only the user approves a look, also when the reviewer found nothing. First record what they accept, before any new dispatch or test run, because a new run replaces the captures they saw:
+5. **The user approves.** Ask the user to open `trace/ui/review.html`, which shows every pair side by side with its differences. Only the user approves a look, also when the reviewer found nothing. When they have answered, in this order:
+
+   - **First record what they accept**, before any new dispatch or test run, because a new run replaces the captures they saw:
+
+     ```bash
+     python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" . --approve <platform key> <reference> <reference>
+     ```
+
+     It exits with 1 while other looks are not approved yet: that does not mean that it failed. What it could not record is on a line that says `was not approved`.
+   - **Only then send back, of what they saw, only what they named**: it goes back to step 3 in their words, and show the page again afterwards. The rest of what they saw is not corrected further, also in a pair they accept except for one point, but it is approved only when they say so, and the layout gains only what they named.
+   - **More than look**: when what they ask changes what the app does, such as following the text size of the system, it is a change of the spec like any other: show the rule and the scenario, wait for the yes, and dispatch the scenario under `Implement` or `Changed`, not as a `Look` line, to every platform unless they limit it.
+
+**Setting a picture aside.** When a picture no longer says how the screen must look and the user gives no new one, the words take its place. In this order:
+
+1. With the user's approval, add to the layout what the picture shows that still holds and the words do not say. When the brand changes, that is everything the picture shows apart from the changed values, such as measures, corners, sizes and order. When the spec itself is still to be approved, that approval is enough.
+2. Set the picture aside:
 
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" . --approve <platform key> <reference> <reference>
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" . --supersede <reference>
    ```
 
-   Only then send back, of what they saw, only what they named: it goes back to step 3 in their words, and show the page again afterwards. The rest of what they saw is not corrected further, also in a pair they accept except for one point, but it is approved only when they say so, and the layout gains only what they named. When what they ask changes what the app does, such as following the text size of the system, it is a change of the spec like any other: show the rule and the scenario, wait for the yes, and dispatch the scenario under `Implement` or `Changed`, not as a `Look` line, to every platform unless they limit it.
+   It takes several references at once. It exits with 1 because looks are not approved now, not because it failed. The shared picture stays as `<state>.<mode>.superseded.png`, which nobody follows, and the pictures of single platforms are deleted.
+
+The reference is then reviewed again on every platform, and its earlier approvals lapse: tell the user. Once they approve the new look, each platform's capture becomes the picture of that platform.
+
+**A new picture.** When the user gives a new picture for a reference that already exists, in this order:
+
+1. Run the `--supersede` command of **Setting a picture aside**, without adding to the words.
+2. Save the new picture as `spec/ui/<screen>/<state>.<mode>.png`.
+3. In the table of the layout file, set `Source` to `captured`, and `Device` to the size of the device in the new picture.
+4. Run the check of this section, which must not exit with 2, and tell the user that the earlier approvals lapsed.
+
+A new picture for one platform only needs none of this: save it as `spec/ui/<screen>/<state>.<mode>.<platform key>.png`, in place of the one that is there, and leave `Source` as it is. Then only the approval of that platform lapses. When `Source` is `superseded`, the capture the user approves takes the place of that picture too. If the check exits with 2, do what its message says.
 
 The approved captures are in `trace/ui/` and are committed with the report. Every edit of `spec/` made while following this section, and every picture an approval adds to `spec/ui/`, is committed as `spec: look of <screen>`, except the rule and the scenario of a request that is more than look: they are committed as any other change of the spec.
 

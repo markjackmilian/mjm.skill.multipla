@@ -465,8 +465,8 @@ class SkillsTest(unittest.TestCase):
     def test_a_reference_error_is_corrected_where_the_message_says(self):
         section = self.shared("## The look of the screens", "\n## Working branch")
         self.assertIn(
-            "correct what the message names, wherever it says (a layout file, the `Reference` line "
-            "of a scenario or `trace/ui/notes.json`)",
+            "correct what the message names, wherever it says (a layout file, a picture, the `Reference` "
+            "line of a scenario or `trace/ui/notes.json`)",
             section,
         )
         self.assertIn("changes what a screen should look like, it is the user's to approve", section)
@@ -478,10 +478,14 @@ class SkillsTest(unittest.TestCase):
 
     def test_a_brand_change_supersedes_the_pictures_that_show_the_old_brand(self):
         text = self.skill("feature")
-        self.assertIn("supersede the references that show it, as **References** says", text)
+        self.assertIn(
+            "follow **Setting a picture aside** for the references that show it, as **References** says", text)
         self.assertIn(
             "every reference with a picture, shared or of one platform, that shows a changed token or asset", text
         )
+        section = self.shared("## The look of the screens", "\n## Working branch")
+        self.assertIn(
+            "When the brand changes, that is everything the picture shows apart from the changed values", section)
         self.assertIn("no words to change unless the layout states the old value", text)
         self.assertIn("`Brand: changed` already renews the captures", text)
 
@@ -512,12 +516,61 @@ class SkillsTest(unittest.TestCase):
         self.assertIn("For an approved pair the capture is `trace/ui/<platform key>/<reference>.png`", bug)
         self.assertIn("the reference and the approved look", text[text.index("### 7. Summary"):])
 
-    def test_words_that_hold_against_a_picture_supersede_it(self):
+    def look_procedures(self):
+        """The shared section on the look, cut where its two procedures start."""
         section = self.shared("## The look of the screens", "\n## Working branch")
-        self.assertIn("add to the layout what the picture shows that still holds", section)
-        self.assertIn('visuals.py" . --supersede <reference>', section)
-        self.assertIn("reviewed again on every platform", section)
-        self.assertIn("earlier approvals lapse: tell the user", section)
+        aside, new = section.index("\n**Setting a picture aside.**"), section.index("\n**A new picture.**")
+        self.assertLess(aside, new)
+        return section[:aside], section[aside:new], section[new:]
+
+    def test_words_that_hold_against_a_picture_supersede_it(self):
+        steps, aside, _ = self.look_procedures()
+        self.assertIn("The words hold and there is no new picture: follow **Setting a picture aside**", steps)
+        words = "add to the layout what the picture shows that still holds and the words do not say"
+        self.assertIn(words, aside)
+        self.assertIn("With the user's approval", aside)
+        self.assertLess(aside.index(words), aside.index('visuals.py" . --supersede <reference>'))
+        self.assertIn("reviewed again on every platform", aside)
+        self.assertIn("earlier approvals lapse: tell the user", aside)
+
+    def test_there_is_one_procedure_to_set_a_picture_aside(self):
+        """Written twice, the two copies said different things."""
+        for name in ["feature", "fix"]:
+            self.assertEqual(self.skill(name).count("--supersede <reference>"), 1, name)
+        text = self.skill("feature")
+        references = text[text.index("**References.**"):text.index("Check every scenario before showing it")]
+        self.assertIn("**Setting a picture aside**", references)
+        self.assertIn("**A new picture**", references)
+
+    def test_a_new_picture_replaces_the_one_that_was_followed(self):
+        steps, _, new = self.look_procedures()
+        self.assertIn("The user gives a new picture: follow **A new picture**", steps)
+        order = [new.index(part) for part in (
+            "Run the `--supersede` command", "Save the new picture as `spec/ui/<screen>/<state>.<mode>.png`",
+            "set `Source` to `captured`", "Run the check of this section",
+            "tell the user that the earlier approvals lapsed")]
+        self.assertEqual(order, sorted(order))
+        self.assertIn("`spec/ui/<screen>/<state>.<mode>.<platform key>.png`", new)
+        self.assertIn("only the approval of that platform lapses", new)
+
+    def test_an_exit_code_of_one_is_not_a_command_that_failed(self):
+        steps, aside, _ = self.look_procedures()
+        approval = steps[steps.index("5. **The user approves.**"):]
+        self.assertIn(
+            "It exits with 1 while other looks are not approved yet: that does not mean that it failed",
+            approval)
+        self.assertIn("`was not approved`", approval)
+        self.assertIn(
+            "It exits with 1 because looks are not approved now, not because it failed", aside)
+
+    def test_the_text_of_a_note_is_safe_in_a_shell(self):
+        section = self.shared("## The look of the screens", "\n## Working branch")
+        step = section[section.index("4. **What is left.**"):section.index("5. **The user approves.**")]
+        self.assertIn('--note <platform key> <reference> "<difference>"', step)
+        self.assertIn(
+            "Keep the double quotes around the text, and write no backtick, dollar sign, backslash or "
+            "double quote in it", step)
+        self.assertIn("Repeat `--note` in the same command", step)
 
     def test_once_the_user_has_looked_only_what_they_named_is_open(self):
         section = self.shared("## The look of the screens", "\n## Working branch")
@@ -537,7 +590,7 @@ class SkillsTest(unittest.TestCase):
         section = self.shared("## The look of the screens", "\n## Working branch")
         approval = section[section.index("5. **The user approves.**"):]
         self.assertIn(
-            "When what they ask changes what the app does, such as following the text size of the "
+            "when what they ask changes what the app does, such as following the text size of the "
             "system, it is a change of the spec like any other: show the rule and the scenario, wait "
             "for the yes, and dispatch the scenario under `Implement` or `Changed`, not as a `Look` line, "
             "to every platform unless they limit it.", approval)
@@ -574,6 +627,8 @@ class SkillsTest(unittest.TestCase):
     def test_only_what_changed_is_reviewed_again(self):
         section = self.shared("## The look of the screens", "\n## Working branch")
         self.assertIn("only the pairs whose capture or reference changed since their last review", section)
+        self.assertIn("a short digest of its capture", section)
+        self.assertIn("whose digest is still the one of its last review did not change", section)
 
     def test_the_first_check_of_the_look_is_silent_where_there_are_no_references(self):
         text = self.skill("feature")
@@ -600,6 +655,31 @@ class SkillsTest(unittest.TestCase):
         self.assertIn("change the words first", text)
         self.assertIn('visuals.py" . --supersede <reference>', text)
         self.assertIn("| `cart.full.light` | all | 393 x 852 | captured |", text)
+
+    def test_a_request_about_the_look_reaches_feature(self):
+        for name in ["feature", self.ENTRY]:
+            description = frontmatter(ROOT / "skills" / name / "SKILL.md")["description"]
+            self.assertIn("how a screen looks", description, name)
+        entry = self.skill(self.ENTRY)
+        row = next(line for line in entry.splitlines() if "or wants to change what it does" in line)
+        self.assertIn("how a screen looks", row)
+        self.assertIn("`multipla:feature`", row)
+        text = self.skill("feature")
+        dialogue = text[text.index("### 2. Functional dialogue"):text.index("### 3. Write the spec")]
+        self.assertIn("When only the look of a screen changes, agree on the words of `spec/ui/", dialogue)
+        self.assertIn("or on the picture the user gives", dialogue)
+        self.assertIn("a new scenario is needed only when", dialogue)
+
+    def test_a_look_that_differs_from_an_approved_reference_is_a_bug(self):
+        """So that feature and fix do not claim the same request."""
+        entry = self.skill(self.ENTRY)
+        row = next(line for line in entry.splitlines() if "the app does something wrong" in line)
+        self.assertIn("a screen no longer looks as agreed", row)
+        self.assertIn("`multipla:fix`", row)
+        text = self.skill("feature")
+        dialogue = text[text.index("### 2. Functional dialogue"):text.index("### 3. Write the spec")]
+        self.assertIn("A screen that differs from a look already approved is a bug: continue with "
+                      "`/multipla:fix`", dialogue)
 
     def test_fix_treats_a_reference_as_the_check_of_a_look(self):
         text = self.skill("fix")
@@ -739,6 +819,7 @@ class SkillsTest(unittest.TestCase):
     def test_an_app_repository_sends_every_request_to_the_entry_skill(self):
         guide = (ROOT / "templates" / "repo" / "CLAUDE.md").read_text(encoding="utf-8")
         self.assertIn("invoke the skill `multipla:go` before anything else", guide)
+        self.assertIn("how a screen looks", guide)
         self.assertIn("This comes before any other skill", guide)
         self.assertIn("A platform agent", guide)
         self.assertIn("git add multipla.json CLAUDE.md spec trace", self.skill("init"))

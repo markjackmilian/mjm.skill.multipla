@@ -1,6 +1,6 @@
 ---
 name: go
-description: Use when someone wants to create an app for several platforms, or says what they want in a multipla app repository without naming a command, such as a new behaviour, a change, a bug, the brand, or how things stand. Looks at the folder and at the request, picks the multipla skill that fits and continues with it.
+description: Use when someone wants to create an app for several platforms, or says what they want in a multipla app repository without naming a command, such as a new behaviour, a change, a bug, how a screen looks, the brand, or how things stand. Looks at the folder and at the request, picks the multipla skill that fits and continues with it.
 ---
 
 # multipla: go
@@ -39,8 +39,8 @@ With none of them, the request decides:
 
 | The user | Continue with |
 |---|---|
-| wants something the app does not do yet, or wants to change what it does, its wording or its brand | `multipla:feature` |
-| reports that the app does something wrong: it differs from what it should do, it stops, it loses something | `multipla:fix` |
+| wants something the app does not do yet, or wants to change what it does, how a screen looks, its wording or its brand | `multipla:feature` |
+| reports that the app does something wrong: it differs from what it should do, a screen no longer looks as agreed, it stops, it loses something | `multipla:fix` |
 | asks how things stand, what is missing or whether the platforms are aligned | `multipla:status` |
 | gave no request at all | `multipla:status`, then ask what they want to do |
 | asks what the app does or what the spec says | No skill: read `spec/` and answer. Change nothing. |

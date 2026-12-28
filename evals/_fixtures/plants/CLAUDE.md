@@ -4,7 +4,7 @@ This repository is one product built as several native apps. `spec/` says what t
 
 ## How to work here
 
-When the person asks for anything about the product, a new behaviour, a change, a wording, the brand, something that does not work, or how things stand, invoke the skill `multipla:go` before anything else and follow it. It looks at the request and continues with the skill that does the work. This comes before any other skill or habit that would plan, design or write code first: here the plan of a change is its scenarios in `spec/`, and those skills write them.
+When the person asks for anything about the product, a new behaviour, a change, a wording, how a screen looks, the brand, something that does not work, or how things stand, invoke the skill `multipla:go` before anything else and follow it. It looks at the request and continues with the skill that does the work. This comes before any other skill or habit that would plan, design or write code first: here the plan of a change is its scenarios in `spec/`, and those skills write them.
 
 - Do not edit the code or the tests of a platform yourself, and do not edit `spec/` outside those skills.
 - Talk to the person in the language `conversation_language` names in `multipla.json`.
