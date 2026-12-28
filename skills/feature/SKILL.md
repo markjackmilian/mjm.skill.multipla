@@ -130,7 +130,7 @@ List the platforms as **Platforms and languages** says. Then run:
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 ```
 
-If the exit code is not 0, show the output and offer to realign the repository first, following **When the check is not green**. Commit that work as in step 7, with the message `fix(<platform key>): realign with the spec`, then come back to step 2 for what the user asked. Start a new feature on a repository that is not aligned only if the user chooses to. When the matrix is green, run the check of **The look of the screens** too, and offer the same when a look is not approved.
+If the exit code is not 0, show the output and offer to realign the repository first, following **When the check is not green**. Commit that work as in step 7, with the message `fix(<platform key>): realign with the spec`, then come back to step 2 for what the user asked. Start a new feature on a repository that is not aligned only if the user chooses to. When the matrix is green, run the check of **The look of the screens** too, and offer the same when a look is not approved. When there are no references, tell the user nothing about them.
 
 ### 2. Functional dialogue
 
@@ -177,7 +177,7 @@ Write section titles and scenario keywords in the language set by `spec_language
   ```
 
   Once the user approves the new look, each platform's capture becomes the picture of that platform. Put the scenarios that name those references under `Changed` in the briefs.
-- A brand change does the same for every `captured` reference that shows a changed token or asset, with no words to change unless the layout states the old value. `Changed` can stay `none` there: `Brand: changed` already renews the captures.
+- A brand change does the same for every reference with a picture, shared or of one platform, that shows a changed token or asset, with no words to change unless the layout states the old value. `Changed` can stay `none` there: `Brand: changed` already renews the captures.
 
 Check every scenario before showing it:
 
@@ -217,7 +217,7 @@ When only the brand changed, use the message `spec: brand <summary>`.
 
 ### 5. Dispatch the platform agents
 
-When a brief names a reference, a platform without a pack whose contract has no `captures` gets the field first, as step 1 of **The look of the screens** says.
+When a scenario of the brief names a reference, a platform without a pack whose contract has no `captures` gets the field first, as step 1 of **The look of the screens** says.
 
 Start one agent per active platform, all in the same message so they run in parallel. The platform list names the agent of each platform. Give each this brief and nothing else:
 

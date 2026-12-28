@@ -396,7 +396,9 @@ class SkillsTest(unittest.TestCase):
     def test_a_brand_change_supersedes_the_pictures_that_show_the_old_brand(self):
         text = self.skill("feature")
         self.assertIn("supersede the references that show it, as **References** says", text)
-        self.assertIn("every `captured` reference that shows a changed token or asset", text)
+        self.assertIn(
+            "every reference with a picture, shared or of one platform, that shows a changed token or asset", text
+        )
         self.assertIn("no words to change unless the layout states the old value", text)
         self.assertIn("`Brand: changed` already renews the captures", text)
 
@@ -412,11 +414,19 @@ class SkillsTest(unittest.TestCase):
         rules = text[text.index("## Rules"):text.index("## Platforms and languages")]
         self.assertEqual(rules.count("a look that a reference already decides"), 2)
         self.assertIn("a reference of that state and mode", text)
-        self.assertIn("propose one, or follow the table", text)
+        self.assertIn("propose one, which is added through `/multipla:feature`, or follow the table", text)
         self.assertIn("with `spec/brand/tokens.json`", text)
         self.assertIn("ask for the mode, the state, the device and the text size", text)
         self.assertIn("A bug in the look has no failing test", text)
-        self.assertIn("still `approved` afterwards", text)
+        self.assertIn(
+            "was `approved` before the dispatch and is still `approved` right after the agent's run, "
+            "before the user approves again", text
+        )
+        bug = text[text.index("**A bug in how a screen looks.**"):text.index("### 3. Regression scenario")]
+        self.assertIn("run the check of **The look of the screens** first", bug)
+        self.assertIn("the status of each pair and its capture file", bug)
+        self.assertIn("run the platform's tests before deciding that the bug is not reproduced", bug)
+        self.assertIn("For an approved pair the capture is `trace/ui/<platform key>/<reference>.png`", bug)
         self.assertIn("the reference and the approved look", text[text.index("### 7. Summary"):])
 
     def test_words_that_hold_against_a_picture_supersede_it(self):
@@ -445,11 +455,17 @@ class SkillsTest(unittest.TestCase):
         self.assertIn('visuals.py" .\n', written)
         self.assertIn("A picture is a PNG", written)
         dispatch = text[text.index("### 5. Dispatch"):text.index("### 6. Handle")]
-        self.assertIn("a platform without a pack whose contract has no `captures` gets the field", dispatch)
+        self.assertIn("When a scenario of the brief names a reference, a platform without a pack", dispatch)
+        self.assertIn("whose contract has no `captures` gets the field", dispatch)
 
     def test_only_what_changed_is_reviewed_again(self):
         section = self.shared("## The look of the screens", "\n## Working branch")
         self.assertIn("only the pairs whose capture or reference changed since their last review", section)
+
+    def test_the_first_check_of_the_look_is_silent_where_there_are_no_references(self):
+        text = self.skill("feature")
+        start = text[text.index("### 1. Starting point"):text.index("### 2. Functional dialogue")]
+        self.assertIn("When there are no references, tell the user nothing about them", start)
 
     def test_a_look_line_counts_in_the_brief(self):
         for name in ["feature", "fix"]:
