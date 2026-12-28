@@ -1,8 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFrameworks>net8.0-android;net8.0-ios</TargetFrameworks>
+    <OutputType>Exe</OutputType>
     <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
     <ApplicationTitle>Lent</ApplicationTitle>
     <ApplicationId>com.example.lent</ApplicationId>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Plugin.LocalNotification" Version="11.1.0" />
+  </ItemGroup>
 </Project>

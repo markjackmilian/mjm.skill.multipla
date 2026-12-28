@@ -231,6 +231,19 @@ class OldAppTest(unittest.TestCase):
         for outside in ("../secret:1", "/etc/hosts:1", "lib/../../x:1", "", None, 3):
             self.assertIsNone(o.parts_of(outside), outside)
 
+    def test_a_citation_is_one_place(self):
+        for several in (
+            "lib/cart.x:1,3", "lib/cart.x:1-2,2-3", "lib/cart.x:1, 3", "lib/cart.x:1 3", "lib/cart.x:1;3",
+            "lib/none.x:34,41",
+        ):
+            self.assertEqual(
+                o.problem_of_citation(self.old, several),
+                "%s: one place per item, so write each on its own" % several,
+            )
+        self.write("lib/a,b.x", "one\n")
+        self.assertIsNone(o.problem_of_citation(self.old, "lib/a,b.x:1"))
+        self.assertIn("is not a file of the old app", o.problem_of_citation(self.old, "lib/c,d.x:1"))
+
     def test_a_wrong_citation_is_a_message_and_never_a_crash(self):
         for outside in ("../secret:1", "/etc/hosts:1", "", None, 3):
             self.assertIn(repr(outside), o.problem_of_citation(self.old, outside))

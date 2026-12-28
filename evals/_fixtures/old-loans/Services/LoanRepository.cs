@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Lent.ViewModels;
 
 namespace Lent.Services;
 
@@ -13,5 +14,5 @@ public class LoanRepository
         return loans.OrderBy(loan => loan.LentOn).ToList();
     }
 
-    public Task Save(List<Loan> loans) => File.WriteAllTextAsync(path, JsonSerializer.Serialize(loans));
+    public Task Save(IEnumerable<Loan> loans) => File.WriteAllTextAsync(path, JsonSerializer.Serialize(loans));
 }

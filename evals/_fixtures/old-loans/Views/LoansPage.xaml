@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:c="clr-namespace:Lent.Converters"
              x:Class="Lent.Views.LoansPage"
+             x:Name="Page"
              Title="Lent">
   <ContentPage.Resources>
     <c:LateConverter x:Key="LateColor" />
@@ -16,7 +17,11 @@
         <DataTemplate>
           <SwipeView>
             <SwipeView.RightItems>
-              <SwipeItem Text="It is back" Command="{Binding ReturnCommand}" CommandParameter="{Binding .}" />
+              <SwipeItems>
+                <SwipeItem Text="It is back"
+                           Command="{Binding BindingContext.ReturnCommand, Source={x:Reference Page}}"
+                           CommandParameter="{Binding .}" />
+              </SwipeItems>
             </SwipeView.RightItems>
             <HorizontalStackLayout Spacing="8">
               <Label Text="{Binding Thing}" FontAttributes="Bold" />
@@ -28,6 +33,7 @@
       </CollectionView.ItemTemplate>
     </CollectionView>
     <VerticalStackLayout Grid.Row="1">
+      <Label Text="{Binding Error}" />
       <Entry Placeholder="Thing" Text="{Binding NewThing}" />
       <Entry Placeholder="Who has it" Text="{Binding NewPerson}" />
       <Button Text="Lend something" Command="{Binding LendCommand}" />

@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using Lent.ViewModels;
 
 namespace Lent.Services;
 
@@ -8,7 +9,7 @@ public class SyncClient
     private readonly HttpClient http = new() { BaseAddress = new Uri("https://lent.example.invalid/") };
 
     /// The same loans on every phone of the family.
-    public async Task Push(List<Loan> loans)
+    public async Task Push(IEnumerable<Loan> loans)
     {
         http.DefaultRequestHeaders.Remove("X-Key");
         http.DefaultRequestHeaders.Add("X-Key", ApiKey);

@@ -14,6 +14,8 @@ from typing import Dict, List, Optional, Tuple
 
 # Evidence: a path in the old app, with a line or a range of lines.
 CITATION = re.compile(r"(?P<path>.+?)(?::(?P<first>\d+)(?:-(?P<last>\d+))?)?")
+# Several places of one file written as one citation, such as lib/cart.x:34,41.
+SEVERAL = re.compile(r".+?:\d+(?:-\d+)?(?:[,; ]+\d+(?:-\d+)?)+")
 # A commit, as a hash and nothing else: a name starting with "-" would be read as an option.
 COMMIT = re.compile(r"[0-9a-f]{7,64}")
 # Variables that would send git to another repository than the folder it is given.
@@ -180,6 +182,8 @@ def problem_of_citation(old: Path, citation: str) -> Optional[str]:
         return "%r is not a citation: a path, then optionally :line or :first-last" % (citation,)
     path, first, last = parts
     if not present(old, path):
+        if SEVERAL.fullmatch(citation):
+            return "%s: one place per item, so write each on its own" % citation
         return "%s is not a file of the old app" % path
     count = lines_in(old / path)
     if count is None:

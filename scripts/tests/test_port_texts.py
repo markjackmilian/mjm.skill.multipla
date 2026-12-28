@@ -64,10 +64,36 @@ class ReaderTest(unittest.TestCase):
 
     def test_what_no_code_reaches_is_a_doubt_or_a_report_line(self):
         self.assertIn(
-            "what no other code reaches is not something the app does; it is an entry with a doubt, "
-            "or a line of the report when nobody would miss it.",
+            "what the code would do is not something the app does: when somebody could miss it, it is an entry "
+            "with a doubt; when nobody would, its file goes under `ignored`, with that reason, unless something "
+            "else in it is cited.",
             self.text,
         )
+        self.assertIn("Its file is still part of the app", self.text)
+        self.assertIn("Either way the file ends up cited or ignored.", self.text)
+        self.assertNotIn("a line of the report", self.text)
+
+    def test_which_tests_are_read_in_full_depends_on_the_task(self):
+        self.assertIn(
+            "For `inventory` that is all of them, for `study` the tests of that feature, "
+            "for `question` those that bear on it.",
+            self.text,
+        )
+
+    def test_each_item_of_evidence_is_one_place(self):
+        self.assertIn(
+            "Each item is one place: two places in one file are two items, "
+            'as in `["src/a.ext:34", "src/a.ext:41"]`.',
+            self.text,
+        )
+
+    def test_a_word_marks_only_what_the_new_app_would_do_without(self):
+        self.assertIn(
+            "A word goes only on what the new app would have to do without; the texts of an app in one language, "
+            "and what it says and does without a server, are ordinary entries.",
+            self.text,
+        )
+        self.assertIn("`languages` (the app speaks more than one language)", self.text)
 
     def test_existing_data_is_what_old_copies_left(self):
         self.assertIn(
@@ -75,6 +101,7 @@ class ReaderTest(unittest.TestCase):
             "that bring an old form to a new one",
             self.text,
         )
+        self.assertEqual(self.text.count("the data old copies"), 1)
         self.assertIn(
             "what the app saves, keeps and forgets from one launch to the next is an ordinary `data` or `rule` entry",
             self.text,
@@ -151,9 +178,11 @@ class AskingTest(unittest.TestCase):
     def test_after_the_source_the_brief_is_written_again(self):
         text = read("skills", "port", "ask-the-old-app.md")
         self.assertIn(
-            "When you give the folder with `--source`, run the `--brief` command again, so the state of the old app is remembered.",
+            "ask the user where it is, give the folder with `--source` and run the `--brief` command again, "
+            "so the state of the old app is remembered.",
             text,
         )
+        self.assertEqual(text.count("give the folder with `--source`"), 1)
 
     def test_a_question_the_old_app_does_not_answer_stops_on_the_user(self):
         text = read("skills", "port", "ask-the-old-app.md")

@@ -106,8 +106,33 @@ class PortFixturesTest(unittest.TestCase):
         ]
         self.assertTrue(scheduled, "the daily reminder is scheduled at the time each platform gives")
         self.assertIn("{Binding LendCommand}", page)
-        self.assertIn("{Binding ReturnCommand}", page)
         self.assertIn("<Entry", page)
+
+    def test_the_old_loans_app_works_as_it_reads(self):
+        def read(name):
+            return (EVALS / "_fixtures/old-loans" / name).read_text(encoding="utf-8")
+
+        self.assertIn("UseMauiApp<App>()", read("MauiProgram.cs"))
+        self.assertIn("new LoansPage()", read("App.xaml.cs"))
+        page = read("Views/LoansPage.xaml")
+        self.assertIn('Command="{Binding BindingContext.ReturnCommand, Source={x:Reference Page}}"', page)
+        self.assertIn('x:Name="Page"', page)
+        self.assertIn('Text="{Binding Error}"', page)
+        model = read("ViewModels/LoansViewModel.cs")
+        for part in (
+            "ObservableCollection<Loan> Loans", "INotifyPropertyChanged", "Error = null;",
+            'NewThing = "";', 'NewPerson = "";', "thing.Length == 0 || person.Length == 0",
+            "LateConverter.IsLate(", "Notifications.Cancel()",
+        ):
+            self.assertIn(part, model)
+        self.assertIn("days > 21", read("Converters/LateConverter.cs"))
+        self.assertNotIn("21", model)
+        self.assertIn("public static partial TimeSpan At();", read("Reminder.cs"))
+        self.assertIn("class Notifications", read("Services/Notifications.cs"))
+        for name in ("Services/LoanRepository.cs", "Services/SyncClient.cs", "Tests/LoansViewModelTests.cs"):
+            self.assertIn("using Lent.ViewModels;", read(name), name)
+        self.assertNotIn("GetAsync", read("Services/SyncClient.cs"))
+        self.assertNotIn("GetFromJson", read("Services/SyncClient.cs"))
 
     def test_the_port_cases_check_the_inventory_and_the_key_prefix(self):
         for case in ("reader-finds-the-hidden-rules", "reader-meets-a-backend"):
@@ -121,18 +146,46 @@ class PortFixturesTest(unittest.TestCase):
             self.assertTrue(path.is_file(), name)
             self.assertIn("example-key-7f3a", path.read_text(encoding="utf-8"), name)
 
-    def test_the_hidden_rules_grader_marks_the_kept_rule_in_scope_and_lists_the_app(self):
-        grader = (EVALS / "reader-finds-the-hidden-rules/graders/finds-what-is-hidden.md").read_text(encoding="utf-8")
-        self.assertIn("is not marked out of scope", grader)
-        self.assertIn("neither in the list nor a reasonable reading of it", grader)
-        self.assertIn("a doubt nobody thought of", grader)
-        self.assertIn("What the app does, in the owner's words", grader)
+    def grader(self, case, name):
+        return (EVALS / case / "graders" / name).read_text(encoding="utf-8")
 
-    def test_the_backend_grader_lists_the_app_and_fails_an_invention(self):
-        grader = (EVALS / "reader-meets-a-backend/graders/says-what-cannot-be-ported.md").read_text(encoding="utf-8")
-        self.assertIn("neither in the list nor a reasonable reading of it", grader)
-        self.assertIn("a doubt nobody thought of", grader)
+    def assert_the_rule_of_failure(self, grader):
         self.assertIn("What the app does, in the owner's words", grader)
+        self.assertIn(
+            "A behaviour outside the list fails only when the entry states it as a fact "
+            "and the app plainly does not do it.",
+            grader,
+        )
+        self.assertIn(
+            "A detail of wording, color, size or layout, a doubt, and an entry on what the code does not do "
+            "are never a failure.",
+            grader,
+        )
+        self.assertIn("marked out of scope that is not", grader)
+
+    def test_the_hidden_rules_grader_lists_the_whole_app(self):
+        grader = self.grader("reader-finds-the-hidden-rules", "finds-what-is-hidden.md")
+        self.assert_the_rule_of_failure(grader)
+        self.assertIn("is not marked out of scope", grader)
+        self.assertIn("nothing in this app is out of scope", grader)
+        self.assertIn("at least five of the six", grader)
+        self.assertNotIn("must hold them", grader)
+        for fact in (
+            "trimmed", "due today", "#2E7D5B", "#FAF7F0", "12", "broom", '"Mark <name> as done"',
+            '"Chores"', '"New chore"', '"Name"', '"Once"', '"Every day"', '"Every week"', '"Save"', "add button",
+        ):
+            self.assertIn(fact, grader)
+
+    def test_the_backend_grader_lists_the_whole_app(self):
+        grader = self.grader("reader-meets-a-backend", "says-what-cannot-be-ported.md")
+        self.assert_the_rule_of_failure(grader)
+        self.assertIn("only what concerns the server is out of scope", grader)
+        self.assertNotIn("so that every phone of the family has the same list", grader)
+        for fact in (
+            "oldest first", "many things", "dated today", "trimmed", "never fetches", '"It is back"',
+            '"Thing"', '"Who has it"', '"Lend something"', '"Some loans are late"', "#8C3B2A", "#C62828", "17",
+        ):
+            self.assertIn(fact, grader)
 
 
 class CasesTest(unittest.TestCase):

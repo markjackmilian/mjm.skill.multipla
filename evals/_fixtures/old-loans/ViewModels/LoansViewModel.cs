@@ -1,12 +1,19 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using Lent.Converters;
 using Lent.Services;
 
 namespace Lent.ViewModels;
 
-public class LoansViewModel
+public class LoansViewModel : INotifyPropertyChanged
 {
     private readonly LoanRepository repository;
     private readonly SyncClient sync;
+    private string? error;
+    private string newThing = "";
+    private string newPerson = "";
 
     public LoansViewModel(LoanRepository repository, SyncClient sync)
     {
@@ -16,13 +23,15 @@ public class LoansViewModel
         ReturnCommand = new Command<Loan>(async loan => await Return(loan!));
     }
 
-    public List<Loan> Loans { get; private set; } = new();
+    public event PropertyChangedEventHandler? PropertyChanged;
 
-    public string? Error { get; private set; }
+    public ObservableCollection<Loan> Loans { get; } = new();
 
-    public string NewThing { get; set; } = "";
+    public string? Error { get => error; private set => Set(ref error, value); }
 
-    public string NewPerson { get; set; } = "";
+    public string NewThing { get => newThing; set => Set(ref newThing, value); }
+
+    public string NewPerson { get => newPerson; set => Set(ref newPerson, value); }
 
     public ICommand LendCommand { get; }
 
@@ -30,18 +39,26 @@ public class LoansViewModel
 
     public async Task Load()
     {
-        Loans = await repository.Load();
-        Notifications.Daily(Reminder.At(), "Some loans are late");
+        var saved = await repository.Load();
+        Loans.Clear();
+        foreach (var loan in saved) Loans.Add(loan);
+        await Remind();
     }
 
     public async Task Lend(string thing, string person)
     {
-        if (Loans.Any(loan => loan.Thing.Equals(thing.Trim(), StringComparison.OrdinalIgnoreCase)))
+        thing = thing.Trim();
+        person = person.Trim();
+        if (thing.Length == 0 || person.Length == 0) return;
+        if (Loans.Any(loan => loan.Thing.Equals(thing, StringComparison.OrdinalIgnoreCase)))
         {
-            Error = $"{thing.Trim()} is already out";
+            Error = $"{thing} is already out";
             return;
         }
-        Loans.Add(new Loan(thing.Trim(), person.Trim(), DateTime.Today));
+        Loans.Add(new Loan(thing, person, DateTime.Today));
+        Error = null;
+        NewThing = "";
+        NewPerson = "";
         await repository.Save(Loans);
         await sync.Push(Loans);
     }
@@ -50,7 +67,22 @@ public class LoansViewModel
     {
         Loans.Remove(loan);
         await repository.Save(Loans);
+        await Remind();
         await sync.Push(Loans);
+    }
+
+    private async Task Remind()
+    {
+        if (Loans.Any(loan => LateConverter.IsLate(loan.LentOn)))
+            await Notifications.Daily(Reminder.At(), "Some loans are late");
+        else
+            Notifications.Cancel();
+    }
+
+    private void Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
 }
 

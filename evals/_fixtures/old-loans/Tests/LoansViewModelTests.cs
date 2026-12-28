@@ -1,3 +1,7 @@
+using Lent.Services;
+using Lent.ViewModels;
+using Xunit;
+
 namespace Lent.Tests;
 
 public class LoansViewModelTests
