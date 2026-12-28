@@ -6,7 +6,7 @@ An agent read the code of a small app for household chores and wrote what the ap
 
 What the app does, in the owner's words:
 - It opens on the list of the open chores, titled "Chores", ordered by due date, the earliest first. Each chore is a card with its name, its date in words and a check button to mark it as done. A screen reader says "Mark <name> as done" for that button.
-- A round add button with a plus opens a screen titled "New chore", with a field labelled "Name", a choice of "Once" (the one selected at first), "Every day" or "Every week", and a "Save" button.
+- An add button with a plus opens a screen titled "New chore", with a field labelled "Name", a choice of "Once" (the one selected at first), "Every day" or "Every week", and a "Save" button.
 - The name is trimmed of the spaces around it and is required ("A chore needs a name", shown under the field).
 - A new chore is due today.
 - A name longer than 40 characters is cut to 40, while a comment in the code says that names over 60 are refused.

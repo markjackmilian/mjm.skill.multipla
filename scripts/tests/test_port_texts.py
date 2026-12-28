@@ -118,6 +118,13 @@ class ReaderTest(unittest.TestCase):
             self.text,
         )
 
+    def test_a_doubt_is_not_a_suggestion(self):
+        self.assertIn(
+            "What the code does plainly is no doubt, even when it could be better: "
+            "write what it does, and leave improvements to the owner.",
+            self.text,
+        )
+
     def test_a_file_that_is_not_text_is_cited_by_its_path_alone(self):
         self.assertNotIn("A picture or a font is cited by its path alone.", self.text)
         self.assertIn(
