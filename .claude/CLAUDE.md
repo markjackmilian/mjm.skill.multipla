@@ -48,7 +48,7 @@ Every skill, agent and template exists to uphold these. A change that weakens on
 1. **Spec first.** No production code changes without a scenario or a brand token that asks for it.
 2. **Isolated agents.** A platform agent reads `multipla.json`, `spec/` and its own folder. It never reads another platform's code.
 3. **Ambiguity is settled in the spec.** An agent that finds an unclear point returns the question. The answer is written in the spec, so it holds for every platform.
-4. **Done means aligned.** Every scenario has a passing test on every platform it applies to.
+4. **Done means aligned.** Every scenario has a passing test on every platform it applies to, and every visual reference is approved on every platform it applies to.
 5. **Agents never edit the spec** and never weaken a test to make it pass.
 
 ## Layout
@@ -58,8 +58,8 @@ Every skill, agent and template exists to uphold these. A change that weakens on
 skills/           go: the way in; init, feature, fix, status: the orchestration, one SKILL.md each
 skills/init/platforms/   one setup guide per pack: what init asks, checks and writes for it
 skills/init/without-a-pack.md   the same for a platform without a pack, with the rules of the contract
-agents/           ios-swift.md, android-kotlin.md: one per pack; platform.md: the general agent
-scripts/          platforms.py (the packs and the contract), traceability.py (scenario by platform matrix), scaffold.py (creates an app repository)
+agents/           ios-swift.md, android-kotlin.md: one per pack; platform.md: the general agent; ui-reviewer.md: compares a capture with its reference
+scripts/          platforms.py (the packs and the contract), traceability.py (scenario by platform matrix), visuals.py (references, captures and approvals), pictures.py (compares two captures), scaffold.py (creates an app repository)
 scripts/tests/    unit tests for the scripts, the templates and the text of skills and agents
 evals/            the eval suite: one folder per case, and _fixtures/ with the app repository the cases start from
 templates/        spec/<language>/, one folder per pack, and repo/CLAUDE.md, which sends the requests made in an app repository to `go`: what scaffold.py copies
@@ -80,16 +80,18 @@ claude --plugin-dir "$PWD"                        # try the plugin; run it from 
 
 A pass counts only while it is fresh. `traceability.py` marks a cell `outdated` when a file of the platform is newer than its results, or when the text of the scenario is not the one its test was checked against. The first pass of a new test records the text by itself; after a change of the text only `--confirm <platform key> <SC-nnn>...` does, and `feature` and `fix` call it for what an agent reported as `pass`. The records are in `trace/confirmed.json` of the app repository and are committed. None of this asks anything new of a platform: the contract is unchanged.
 
+`scripts/visuals.py <app repo>` exits with 0 when every visual reference is approved, or there is none, 1 when one is not, 2 when `spec/ui/` or a record is broken. A reference is a row of the table in `spec/ui/<screen>.md`; a scenario names it with a `- Reference:` line, and its test leaves a capture in the folder the contract calls `captures`, an optional field. `--note` keeps a difference for the review page, `--approve` stores the capture the user accepted in `trace/ui/` with a digest of the picture, the layout and the tokens, and `--supersede` marks a reference whose look is about to change. The script compares only two captures of one platform, never a capture with a picture of another app: the `ui-reviewer` agent finds those differences and the user decides.
+
 `scripts/platforms.py catalog` prints the packs, the kind of machine each builds on and where the guides are, for `init`. `scripts/platforms.py active <app repo>` prints the platforms of a repository with their agent, test command and logs, and its two languages; `feature`, `fix` and `status` start from it, and the `Skills` line of every brief comes from it. It resolves each platform to its pack or to the contract in `multipla.json`, and it is the only place that does.
 
 ## Working here
 
 - **Raise `version` in `plugin.json` with every push that changes a skill, an agent, a script or a template.** While it stays the same, whoever installed the plugin gets nothing new.
 - **Skills and agents are prose that Claude executes.** Their wording is the behaviour. `scripts/tests/test_plugin_files.py` pins the sentences that matter; when you add a rule to a skill or an agent, add the assertion first.
-- `feature` and `fix` share their "not green" section word for word, and `feature`, `fix` and `status` share their "Platforms and languages" section. Tests check both. Change the copies together.
+- `feature` and `fix` share their "not green" section and their section on the look of the screens word for word, and `feature`, `fix` and `status` share their "Platforms and languages" section. Tests check both. Change the copies together.
 - **`go` only chooses.** It does none of the work of the skill it picks, and repeats none of its checks. A rule about how a feature or a fix is done goes in that skill, never in `go`.
 - **No skill names a platform**, its agent or its tools. What is true of one platform only goes in its pack: the catalog entry, the setup guide, the template or the agent.
-- **The three agents share their `Skills` section word for word**, and all three have `Skill` among their tools: without it an agent cannot invoke a skill. A test checks both.
+- **The three platform agents share their `Skills` section and their section on the look word for word**, and all three have `Skill` among their tools: without it an agent cannot invoke a skill. A test checks both.
 - **The three agents share their work cycle.** A pack changes how a platform is built, never how a scenario is handled; a test pins the sentences that must stay in all three. Change them together.
 - **The unit tests only read text.** They cannot tell whether a skill works. The proof is a real run: load the plugin with `--plugin-dir`, create an app, add a feature, fix a bug, and read what the orchestrator and the agents did. That needs Xcode, XcodeGen, an iOS simulator, the Android SDK and an emulator, and each test run takes minutes.
 - **The evals run real sessions, one turn each.** A case is a folder in `evals/` with a prompt, its graders and, when it starts from an app repository, a `fixture.sh` that sources `evals/_fixtures/app-repo.sh`. It is tagged `smoke` (which skill a request reaches and what it does first) or `slow` (it starts a platform agent). Run the smoke cases when you change a description or the first move of a skill, and both when you change an agent. Add a case when a real run shows a behaviour worth keeping. Three things about the runs shape the cases: the `CLAUDE.md` of the run's folder is not loaded, so a case measures the descriptions alone; a `tool_used` grader counts the calls of the session itself, and what an agent did is read from the trace with a `regex` grader; nothing may depend on git, which did not start inside the runs on the Mac the suite was written on. Always pass `--no-publish`: without it the report is uploaded.
@@ -131,7 +133,7 @@ A third run put a pack beside a platform without one: the same product as an iPh
 - **Settling choices costs rounds.** A feature asked as "the minimum" went from 11 to 16 scenarios in three rounds of agents, and each round brought a new choice. The skills now leave out what only one platform can have, and leave the spec alone when the user says a point may differ. `feature` and `fix` still commit the platform code only after the choices are settled, so an interrupted session loses nothing but leaves it uncommitted.
 - **A session that ends while an agent is working loses that agent's report.** It happened because the run was driven without a terminal. The orchestrator recovered by running the tests again and reading the code.
 
-An eval suite, in `evals/`, now repeats part of this on every change: eight cases, one turn each, on a fixture with one command-line platform. Its first runs, three per case on Sonnet, showed:
+An eval suite, in `evals/`, now repeats part of this on every change: eight cases at first and nine now, one turn each, on a fixture with one command-line platform. The ninth has the reviewer of the looks compare two drawn pictures. Its first runs, three per case on Sonnet, showed:
 
 - **Plain words reached the right skill on the descriptions alone**, 15 runs out of 15: a new behaviour, a bug, a question on the state, a new app in an empty folder, an interrupted creation. A request that had nothing to do with the plugin started none of its skills. "How are things?" alone did not reach `status`; a question that names the app or the spec did.
 - **Without the plugin the same bug report changed the app code**, 3 runs out of 3. With it, every run compared the report with the spec first and left the next move to the user.
@@ -151,11 +153,23 @@ A fourth run, on the fixture of the evals with Sonnet and the maintainer's assis
 - **A fix for a spec gap added the scenario and not the rule**, so the Rules of the feature said nothing of what was decided. Since 0.2.2 `fix` asks for both, and the rule was there in all four spec gaps tried on the same fixture.
 - **A rule can say more than its scenario.** In the first of those trials the user widened the rule while approving it, no scenario covered the addition, and the matrix was green. `fix` now asks for a scenario for that too; the same case, run twice more, got one both times.
 
+A fifth run tried the visual references of 0.3.0 on the two packs: one booking screen of an existing cross-platform app, built from two pictures of it, light and dark, as an iPhone and an Android app. Sonnet ran the sessions; the maintainer's assistant played the person, and the maintainer looked at the screens as they came and at the running apps. Creation, one feature, one change of the look and one bug of the look closed with 17 scenarios green on both, four pairs approved and no hand-written code. What it showed:
+
+- **The first captures were already close.** Four reviewers listed 21 differences, all real, and missed one a person saw at once: the day number was too thin. It took two rounds on iOS and three on Android to satisfy them.
+- **Picture and words disagreed on three measures.** All the reviewers noticed at least one, none chose, and the orchestrator asked.
+- **What the captures leave out, nobody checks.** On Android the clock and the battery were dark on a dark header, and only a person with the running app saw it. The agents now look at it on the device.
+- **The session went on correcting after the person had looked.** They had named three things; it also chased differences the reviewers were unsure of, and made worse a bar just accepted. Now only what the person named is open, and an uncertain difference is a note, not a defect.
+- **A fix that was not needed broke the launch.** Asked to check a status bar that was readable on iOS, the agent replaced the SwiftUI start of the app, which then crashed at every launch. It found out after a whole test run and kept a UIKit start. The agents now launch the app once before the suite when they touch how it starts, and the iOS one never replaces the SwiftUI `App`.
+- **An agent deleted the test of the launch scenario**, because its screen had replaced the placeholder. The matrix showed it. The agents now delete only what `Removed` names.
+- **A button moved in plain words, in a new session, went as designed**: words first, the old pictures set aside, the session's two choices named, a yes before any code. With no picture to follow, the reviewer found from the words alone that on Android the button was 20 from the bar and not 12.
+- **A color changed by hand on one platform was fixed there only**, without a scenario, and the look was approved again by itself, because the capture was the approved one once more.
+
 Still unknown:
 
-- **A platform with a real window, without a pack.** Both runs used a terminal. On macOS a windowed interface test needs Automation Mode, which only the owner of the machine can turn on.
-- **Two platforms without a pack**, and a product larger than a dozen scenarios.
-- **A person who is not the author.** In both runs the maintainer's assistant played the person.
+- **A platform with a real window, without a pack.** Every platform without a pack so far used a terminal. On macOS a windowed interface test needs Automation Mode, which only the owner of the machine can turn on.
+- **Two platforms without a pack**, and a product of many screens or of more than a couple of dozen scenarios.
+- **Visual references beyond one screen and one device size**, and on a platform without a pack. Colors and text sizes that neither the tokens nor the words give are estimated from the picture, by each agent on its own.
+- **A person who is not the author.** No run had one: the maintainer's assistant has played the person since the second.
 - The orchestrator decides the contract of a platform without a pack from what it knows. A wrong pattern in `test_name` shows up as tests without a scenario or as scenarios that stay `missing`, not as an error.
 
 The README lists the other limits.

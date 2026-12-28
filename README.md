@@ -90,7 +90,7 @@ Five rules hold everything together:
 1. **Spec first.** No code change without a scenario or a brand token that asks for it.
 2. **Isolated agents.** Each platform agent reads `multipla.json`, the spec and its own folder, never another platform's code.
 3. **Ambiguity is settled in the spec.** An agent that finds an unclear point returns a question instead of choosing, and the answer applies to every platform.
-4. **Done means aligned.** Every scenario has a passing test on every platform it applies to.
+4. **Done means aligned.** Every scenario has a passing test on every platform it applies to, and every visual reference is approved on every platform it applies to.
 5. **Agents never edit the spec** and never weaken a test to make it pass.
 
 ## Platforms
@@ -136,7 +136,7 @@ For a pack the plugin knows where all of this is. A platform without a pack says
 }
 ```
 
-Init decides these values and shows them to you; you are not asked to choose paths.
+Init decides these values and shows them to you; you are not asked to choose paths. A platform whose screens have visual references has one more, `captures`, the folder where a run leaves their pictures; it is added with the first reference.
 
 ## Commands
 
@@ -189,7 +189,15 @@ Until the configuration is written, init keeps your answers in `multipla-init.md
 | Nothing about this case | Spec gap | A new rule and its scenarios, which decide the behaviour, implemented on every platform |
 | What the app does, and that is what you dislike | Spec error | It stops and continues with `/multipla:feature` |
 
-Every platform gets the regression test, including those where nobody saw the bug: there it either passes at once or reveals the same bug.
+Every platform gets the regression test, including those where nobody saw the bug: there it either passes at once or reveals the same bug. A look that a reference already decides is the exception: the reference is its check, and no scenario is added.
+
+### How the screens look
+
+A platform arranges a screen the way its users expect, and most screens need nothing more. When you want the look of one decided, give the plugin a picture of it, or describe it: it becomes a **visual reference** in the spec, such as `cart.full.light`, with its layout in words in `spec/ui/`. From then on the reference wins over the platform's own habits, down to the controls. The platform keeps only what the system draws, its way back, its safe areas, accessibility and its system font.
+
+The test that brings the app to that state also takes a picture of it. A reviewer agent compares the two, the differences go back to the platform's agent, and what is left is shown to you side by side in a local page, `trace/ui/review.html`. Once you have looked, only what you name is corrected further. Only you approve a look. An approval lapses when the screen, its reference or the brand changes, and `/multipla:status` says so.
+
+The brand can hold more than the four colors: named colors, text sizes, spacing and corners in `spec/brand/tokens.json`, and icons, images and fonts in `spec/brand/assets/`.
 
 ### Branches and commits
 
@@ -220,11 +228,13 @@ You need the toolchain only for the platforms you choose.
 - iOS: Xcode 16 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen), an iOS simulator
 - Android: JDK 17 to 24 (21 recommended; the pinned Gradle 8.14 does not run on newer JDKs), the Android SDK with platform-tools, platform 36 and Build-Tools 35.0.0 (Gradle downloads the Build-Tools on the first build if they are missing), an emulator image
 
-## Limits of version 0.2
+## Limits of version 0.3
 
 Version 0.1 was run end to end once, on a small shopping-list app: 22 scenarios on both mobile platforms, through creation, a feature change and one fix. That run closed green without hand-written code, and it showed some of the limits below.
 
 Version 0.2 replaced the fixed mobile wizard with the two languages, the discovery, the platform proposal, the contract and the platforms without a pack. It was run end to end once on the smallest case: a command-line app for macOS, one platform without a pack, with one skill of the owner's for the agent, through creation, a feature of nine scenarios and one fix. A third run put the iOS pack beside that command-line platform, through creation, a feature and a fix, 17 scenarios. Both closed green without hand-written code.
+
+Version 0.3 added the visual references. They were run end to end once, on one booking screen of an existing cross-platform app, built from two pictures of it on both packs: creation, a feature, a change of the look and a bug of the look, 17 scenarios. It closed green, with four looks approved and no hand-written code.
 
 - Only iOS and Android have a pack. The one platform built without a pack so far is a command-line app, the easiest interface to test: a desktop or web interface without a pack is untried.
 - No product has yet had two platforms without a pack.
@@ -236,10 +246,13 @@ Version 0.2 replaced the fixed mobile wizard with the two languages, the discove
 - Agent isolation relies on the agents' instructions, not on a technical block. The general agent is told which folder is its own in the brief.
 - The matrix proves that a test exists and passes on each platform. It does not prove that two tests check the same thing; the shared identifiers, data and expected results in the scenario are what keeps them equivalent.
 - What the spec does not state can differ between platforms while the matrix stays green, for example a placeholder text. If it matters, write it in a scenario.
-- Agents are told to return a question when the spec is unclear. In both runs an agent chose instead and wrote the choice in its report notes. The skills now take such a note back to you and into the spec. In the third run this caught a difference between two platforms that the matrix showed as green, and it cost extra rounds of agents: say that a point may differ between platforms when it does not matter to you.
+- Agents are told to return a question when the spec is unclear. In both runs of version 0.2 an agent chose instead and wrote the choice in its report notes. The skills now take such a note back to you and into the spec. In the third run this caught a difference between two platforms that the matrix showed as green, and it cost extra rounds of agents: say that a point may differ between platforms when it does not matter to you.
 - The matrix reads the results of the last test run. It says `outdated` when a file of the platform changed since then, and it relies on git to tell the platform's files from build output: without git it looks at the test files only.
-- Only the text of the scenarios is followed. A change to a rule, a screen or a brand token that touches no scenario makes nothing `outdated`: if it was interrupted before the agents worked on it, the matrix does not show it.
-- The Android pack was run end to end with version 0.1 only. Its agent has changed since then, and so has everything around it.
+- Only the text of the scenarios is followed. A change to a rule, a screen or a brand token that touches no scenario makes nothing `outdated`: if it was interrupted before the agents worked on it, the matrix does not show it. A screen with references is different: its approval lapses when the layout, the picture or the tokens change.
+- Visual references are new in version 0.3. They were tried on one full screen, on both packs. A platform without a pack, and a product of many screens, are untried.
+- Colors and text sizes that neither the tokens nor the words give are estimated from the picture, by each agent on its own.
+- What a capture leaves out, such as the status bar, is not compared: look at the running app too.
+- A reference is compared on one device, the one the tests run on. Other screen sizes, larger text and the states between two references are not looked at.
 - Test runs take minutes. The skills and agents run them in the background and wait.
 - The platforms are chosen at init. Adding one to an existing repository is not possible yet, so a product cannot start on one family and reach another later.
 - A repository created with version 0.1 has no `conversation_language` in `multipla.json`. The commands then talk in the language you write in; add the field to fix the language.
