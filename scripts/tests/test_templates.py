@@ -73,6 +73,16 @@ class PlatformTemplatesTest(unittest.TestCase):
             self.assertIn(helpers[0].name, conventions, key)
             self.assertIn("`build/captures/`", conventions, key)
 
+    def test_each_pack_brings_the_captures_into_the_folder_of_the_contract(self):
+        ios = (s.TEMPLATES / "ios" / "run-tests.sh").read_text(encoding="utf-8")
+        self.assertIn('TEST_RUNNER_CAPTURES_DIR="$PWD/build/captures" xcodebuild test', ios)
+        android = (s.TEMPLATES / "android" / "run-tests.sh").read_text(encoding="utf-8")
+        folder = "app/build/outputs/connected_android_test_additional_output"
+        self.assertIn("CAPTURED=%s\n" % folder, android)
+        copy = """find "$CAPTURED" -name '*.png' -exec cp {} build/captures/"""
+        self.assertIn(copy, android)
+        self.assertLess(android.index("./gradlew connected"), android.index(copy))
+
     def test_the_first_android_screen_stays_clear_of_the_system_bars(self):
         activity = s.TEMPLATES / "android/app/src/main/java/__PACKAGE_PATH__/MainActivity.kt"
         self.assertIn("safeDrawingPadding()", activity.read_text(encoding="utf-8"))

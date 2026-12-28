@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -110,6 +112,13 @@ class StatesTest(VisualsTest):
         self.assertIn("no visual references", out)
         self.assertFalse((self.repo / "trace").exists())
 
+    def test_a_picture_of_its_own_breaks_no_repository_without_references(self):
+        self.write("spec/features/F-001-cart.md", FEATURE.replace("- Reference: cart.full.light\n", ""))
+        self.write("spec/ui/sketches/first-idea.png", WHITE)
+        code, out = self.run_script()
+        self.assertEqual(code, 0, self.err)
+        self.assertIn("no visual references", out)
+
     def test_a_reference_is_missing_until_a_run_leaves_its_capture(self):
         self.with_references()
         self.capture("ios")
@@ -153,6 +162,16 @@ class StatesTest(VisualsTest):
         self.write("multipla.json", json.dumps(config))
         self.capture("cli")
         self.assertEqual(self.statuses(), {"cli": v.TO_REVIEW})
+
+    def test_the_list_gives_a_digest_that_follows_the_capture(self):
+        self.with_references()
+        digests = []
+        for content in (GREY, BLACK, GREY):
+            self.capture("ios", content)
+            digests.append(re.search(r"digest `([0-9a-f]{8})`", self.run_script()[1]).group(1))
+        self.assertEqual(digests[0], hashlib.sha256(GREY).hexdigest()[:8])
+        self.assertNotEqual(digests[0], digests[1])
+        self.assertEqual(digests[0], digests[2])
 
     def test_the_labels_follow_the_spec_language(self):
         self.write("multipla.json", json.dumps(dict(CONFIG, spec_language="it")))
@@ -273,7 +292,7 @@ class SupersedeTest(VisualsTest):
         self.assertEqual(self.statuses(), {"ios": v.APPROVED, "android": v.CHANGED})
 
     def test_superseding_again_drops_the_look_of_every_platform(self):
-        self.with_references(LAYOUT.replace("captured", "superseded"))
+        self.with_references(LAYOUT.replace("captured", "superseded"), picture=None)
         self.approve_everywhere()
         self.assertTrue((self.repo / "spec/ui/cart/full.light.ios.png").is_file())
         self.run_script("--supersede", "cart.full.light")
@@ -382,11 +401,85 @@ class ReconstructedPictureTest(VisualsTest):
         self.with_references(LAYOUT.replace("captured", "reconstructed"), picture=WHITE)
         self.broken("spec/ui/cart/full.light.png", "the source should be `captured`")
 
-    def test_a_superseded_reference_may_keep_its_old_picture(self):
-        self.with_references(LAYOUT.replace("captured", "superseded"), picture=WHITE)
-        code, _ = self.run_script()
-        self.assertEqual(code, 1)
-        self.assertEqual(self.err, "")
+    def test_a_picture_of_one_platform_is_reported_too(self):
+        self.with_references(LAYOUT.replace("captured", "reconstructed"), picture=None)
+        self.write("spec/ui/cart/full.light.ios.png", WHITE)
+        self.broken("spec/ui/cart/full.light.ios.png", "`captured`", "`superseded`")
+
+
+class NewPictureTest(VisualsTest):
+    """What the user decides later replaces what was approved before, and never quietly."""
+
+    SHARED = "spec/ui/cart/full.light.png"
+    ASIDE = "spec/ui/cart/full.light.superseded.png"
+    IOS = "spec/ui/cart/full.light.ios.png"
+    ANDROID = "spec/ui/cart/full.light.android.png"
+
+    def exists(self, name):
+        return (self.repo / name).exists()
+
+    def change_the_look(self):
+        """A look changed in words and approved: every platform has a picture of its own."""
+        self.with_references()
+        self.approve_everywhere()
+        self.run_script("--supersede", "cart.full.light")
+        self.approve_everywhere()
+        self.assertTrue(self.exists(self.IOS) and self.exists(self.ANDROID))
+
+    def test_the_picture_set_aside_is_kept_under_a_name_that_says_so(self):
+        self.with_references()
+        self.assertEqual(self.run_script("--supersede", "cart.full.light")[0], 1, self.err)
+        self.assertFalse(self.exists(self.SHARED))
+        self.assertEqual((self.repo / self.ASIDE).read_bytes(), WHITE)
+        self.capture("ios")
+        self.assertIn("`ios` `cart.full.light`: reference none", self.run_script()[1])
+
+    def test_a_new_picture_replaces_the_look_every_platform_had(self):
+        self.change_the_look()
+        self.assertEqual(self.run_script("--supersede", "cart.full.light")[0], 1, self.err)
+        self.write(self.SHARED, BLACK)
+        page = self.repo / "spec/ui/cart.md"
+        page.write_text(page.read_text(encoding="utf-8").replace("superseded", "captured"), encoding="utf-8")
+        code, out = self.run_script()
+        self.assertEqual(code, 1, self.err)
+        self.assertEqual(self.statuses(), {"ios": v.CHANGED, "android": v.CHANGED})
+        self.assertEqual(out.count("reference `%s`" % self.SHARED), 2)
+        self.approve_everywhere()
+        self.assertFalse(self.exists(self.IOS))
+        self.assertEqual((self.repo / self.SHARED).read_bytes(), BLACK)
+
+    def test_a_new_picture_put_beside_a_superseded_reference_is_reported(self):
+        self.change_the_look()
+        self.write(self.SHARED, BLACK)
+        self.broken(self.SHARED, "`captured`", self.IOS, self.ANDROID)
+        # What the message asks for is enough.
+        (self.repo / self.IOS).unlink()
+        (self.repo / self.ANDROID).unlink()
+        self.write("spec/ui/cart.md", LAYOUT)
+        self.assertEqual(self.run_script()[0], 1, self.err)
+        self.assertEqual(self.statuses(), {"ios": v.CHANGED, "android": v.CHANGED})
+
+    def test_a_new_picture_is_reported_before_the_new_look_is_approved(self):
+        self.with_references()
+        self.run_script("--supersede", "cart.full.light")
+        self.write(self.SHARED, BLACK)
+        self.broken(self.SHARED, "`captured`")
+
+    def test_a_new_picture_of_one_platform_touches_that_platform_only(self):
+        self.change_the_look()
+        self.write(self.IOS, BLACK)
+        self.assertEqual(self.statuses(), {"ios": v.CHANGED, "android": v.APPROVED})
+        self.assertIn("`ios` `cart.full.light`: reference `%s`" % self.IOS, self.run_script()[1])
+        self.assertEqual(self.run_script("--approve", "ios", "cart.full.light")[0], 0, self.err)
+        self.assertEqual((self.repo / self.IOS).read_bytes(), GREY)
+
+    def test_one_platform_can_leave_the_shared_picture(self):
+        self.with_references()
+        self.approve_everywhere()
+        self.write(self.IOS, BLACK)
+        self.assertEqual(self.statuses(), {"ios": v.CHANGED, "android": v.APPROVED})
+        self.assertEqual(self.run_script("--approve", "ios", "cart.full.light")[0], 0, self.err)
+        self.assertEqual((self.repo / self.IOS).read_bytes(), BLACK)
 
 
 class KeptNotesTest(VisualsTest):

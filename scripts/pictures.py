@@ -11,13 +11,14 @@ from __future__ import annotations
 import struct
 import zlib
 from pathlib import Path
-from typing import List, NamedTuple
+from typing import Iterator, List, NamedTuple
 
 # How far a color may move, out of 255, before a pixel counts as different.
 COLOR_STEP = 4
-# The share of different pixels under which two pictures show the same thing: enough for
-# a text cursor, too little for an icon or a word.
-TOLERANCE = 0.0002
+# How many different pixels two pictures of the same thing may have. A repeated run gives
+# the same file byte for byte, so this only forgives a stray pixel. Even the smallest icon
+# is more, and so is a text cursor: a capture that shows one can ask for approval again.
+TOLERANCE = 16
 
 _CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}
 
@@ -32,6 +33,17 @@ class Picture(NamedTuple):
     channels: int
     # One row of samples per line, one byte per sample.
     rows: List[bytes]
+
+
+class Packed(NamedTuple):
+    """A picture whose header is read and whose rows are not decoded yet."""
+
+    path: Path
+    width: int
+    height: int
+    channels: int
+    depth: int
+    data: bytes
 
 
 def _undo_filter(kind: int, row: bytearray, above: bytes, step: int) -> bytearray:
@@ -69,7 +81,7 @@ def _undo_filter(kind: int, row: bytearray, above: bytes, step: int) -> bytearra
     raise PictureError("unknown row filter %d" % kind)
 
 
-def read(path: Path) -> Picture:
+def unpack(path: Path) -> Packed:
     data = path.read_bytes()
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         raise PictureError("%s is not a PNG image" % path)
@@ -85,28 +97,37 @@ def read(path: Path) -> Picture:
                 header = struct.unpack(">IIBBBBB", body)
             elif kind == b"IDAT":
                 packed.append(body)
-        if header is None:
-            raise PictureError("%s has no header" % path)
-        width, height, depth, color, _, _, interlaced = header
-        if color not in _CHANNELS or depth not in (8, 16) or interlaced:
-            raise PictureError("%s is a kind of PNG that is not supported" % path)
-        channels = _CHANNELS[color]
-        step = channels * depth // 8
-        stride = width * step
-        raw = zlib.decompress(b"".join(packed))
-        if len(raw) != height * (stride + 1):
-            raise PictureError("%s is incomplete" % path)
-    except (struct.error, zlib.error) as error:
+    except struct.error as error:
         raise PictureError("%s cannot be read: %s" % (path, error))
-    rows = []
+    if header is None:
+        raise PictureError("%s has no header" % path)
+    width, height, depth, color, _, _, interlaced = header
+    if color not in _CHANNELS or depth not in (8, 16) or interlaced:
+        raise PictureError("%s is a kind of PNG that is not supported" % path)
+    return Packed(path, width, height, _CHANNELS[color], depth, b"".join(packed))
+
+
+def decode(packed: Packed) -> Iterator[bytes]:
+    """The rows from the top, each decoded only when it is asked for: that is the slow part."""
+    step = packed.channels * packed.depth // 8
+    stride = packed.width * step
+    try:
+        raw = zlib.decompress(packed.data)
+    except zlib.error as error:
+        raise PictureError("%s cannot be read: %s" % (packed.path, error))
+    if len(raw) != packed.height * (stride + 1):
+        raise PictureError("%s is incomplete" % packed.path)
     above = bytes(stride)
-    for y in range(height):
-        start = y * (stride + 1)
+    for start in range(0, len(raw), stride + 1):
         row = _undo_filter(raw[start], bytearray(raw[start + 1 : start + 1 + stride]), above, step)
         above = bytes(row)
         # With 16 bits per sample the first byte of each two is enough.
-        rows.append(above[::2] if depth == 16 else above)
-    return Picture(width, height, channels, rows)
+        yield above[::2] if packed.depth == 16 else above
+
+
+def read(path: Path) -> Picture:
+    packed = unpack(path)
+    return Picture(packed.width, packed.height, packed.channels, list(decode(packed)))
 
 
 def same(first: Path, second: Path) -> bool:
@@ -114,20 +135,19 @@ def same(first: Path, second: Path) -> bool:
     if first.read_bytes() == second.read_bytes():
         return True
     try:
-        a, b = read(first), read(second)
+        a, b = unpack(first), unpack(second)
+        if (a.width, a.height, a.channels) != (b.width, b.height, b.channels):
+            return False
+        different = 0
+        for row, other in zip(decode(a), decode(b)):
+            if row == other:
+                continue
+            moved = [abs(value - against) > COLOR_STEP for value, against in zip(row, other)]
+            different += sum(
+                any(moved[i : i + a.channels]) for i in range(0, len(moved), a.channels)
+            )
+            if different > TOLERANCE:
+                return False
     except PictureError:
         return False
-    if a[:3] != b[:3]:
-        return False
-    allowed = a.width * a.height * TOLERANCE
-    different = 0
-    for row, other in zip(a.rows, b.rows):
-        if row == other:
-            continue
-        moved = [abs(value - against) > COLOR_STEP for value, against in zip(row, other)]
-        different += sum(
-            any(moved[i : i + a.channels]) for i in range(0, len(moved), a.channels)
-        )
-        if different > allowed:
-            return False
     return True

@@ -12,9 +12,10 @@ a picture of another app: a reviewer lists the differences and the user decides.
     visuals.py [repo] --supersede <ref>...             the look of these is about to change
 
 It exits with 0 when every reference is approved on every platform it applies to, or
-when there is none, 1 when one is not, 2 when the references cannot be read, a name does
-not exist or there is no capture to note. With --note alone it exits with 0 once the
-notes are recorded.
+when there is none, 1 when one is not, 2 when the references cannot be read, a picture
+contradicts the source of its reference, a name does not exist or there is no capture to
+note. With --note alone it exits with 0 once the notes are recorded. The list of the pairs
+to review gives a short digest of each capture, which tells one capture from the next.
 """
 from __future__ import annotations
 
@@ -82,6 +83,11 @@ class Reference:
     @property
     def shared_picture(self) -> Path:
         return self.stem.with_name(self.stem.name + ".png")
+
+    @property
+    def set_aside(self) -> Path:
+        """The shared picture after --supersede: kept for the record, followed by nobody."""
+        return self.stem.with_name("%s.%s.png" % (self.stem.name, SUPERSEDED))
 
     def picture(self, key: str) -> Optional[Path]:
         """What this reference looks like on a platform, or None when only words say it."""
@@ -226,17 +232,16 @@ def read_references(repo: Path, platforms: List[Platform]) -> List[Reference]:
 def check_pictures(
     repo: Path, references: Iterable[Reference], platforms: List[Platform]
 ) -> None:
-    """A captured reference has its picture, and every picture has its reference."""
+    """Every reference has the pictures its source promises, and every picture its reference."""
+    references = list(references)
+    if not references:
+        return  # Whatever pictures spec/ui holds, they are not references.
     expected = set()
     for reference in references:
-        expected.add(reference.shared_picture)
-        if reference.source == RECONSTRUCTED and reference.shared_picture.is_file():
-            raise VisualError(
-                "%s has a picture, %s, but its source is reconstructed: the source should be `captured`"
-                % (reference.name, reference.shared_picture.relative_to(repo).as_posix())
-            )
+        own = [reference.own_picture(platform.key) for platform in platforms]
+        expected.update(own + [reference.shared_picture, reference.set_aside])
+        check_source(repo, reference, own)
         for platform in platforms:
-            expected.add(reference.own_picture(platform.key))
             if not reference.applies(platform.key):
                 continue
             picture = reference.picture(platform.key)
@@ -249,6 +254,30 @@ def check_pictures(
             raise VisualError(
                 "%s belongs to no reference" % picture.relative_to(repo).as_posix()
             )
+
+
+def check_source(repo: Path, reference: Reference, own: List[Path]) -> None:
+    """No picture is there that the source of its reference says nobody follows."""
+    shared = reference.shared_picture
+    kept = [path.relative_to(repo).as_posix() for path in own if path.is_file()]
+    if reference.source == RECONSTRUCTED and (shared.is_file() or kept):
+        if shared.is_file():
+            kept.insert(0, shared.relative_to(repo).as_posix())
+        advice = "the source should be `captured`"
+        if not shared.is_file():
+            advice += ", or `superseded` when another platform has no picture"
+        raise VisualError(
+            "%s has a picture, %s, but its source is reconstructed: %s"
+            % (reference.name, ", ".join(kept), advice)
+        )
+    if reference.source == SUPERSEDED and shared.is_file():
+        # --supersede moves the old picture away, so this one came later.
+        remove = "delete %s and " % ", ".join(kept) if kept else ""
+        raise VisualError(
+            "%s is superseded, so nobody follows its picture %s: if it is a new picture, "
+            "%sset the source to `captured`; if it is the old one, rename it to %s"
+            % (reference.name, shared.relative_to(repo).as_posix(), remove, reference.set_aside.name)
+        )
 
 
 def scenarios_by_reference(
@@ -325,6 +354,10 @@ def write_json(repo: Path, name: str, content: dict) -> None:
 
 def capture_of(repo: Path, platform: Platform, name: str) -> Path:
     return repo / platform.captures / (name + ".png")
+
+
+def digest_of(capture: Path) -> str:
+    return hashlib.sha256(capture.read_bytes()).hexdigest()
 
 
 def approved_picture(repo: Path, key: str, name: str) -> Path:
@@ -423,7 +456,7 @@ def note(repo: Path, state: State, differences: Iterable[Iterable[str]]) -> None
         capture = capture_of(repo, platform, name)
         if not platform.captures or not capture.is_file():
             raise VisualError("--note: there is no capture of %s on %s" % (name, key))
-        digest = hashlib.sha256(capture.read_bytes()).hexdigest()[:16]
+        digest = digest_of(capture)[:16]
         kept = notes.setdefault(name, {}).get(key, {})
         if kept.get("capture") != digest:
             kept = {"capture": digest, "notes": []}
@@ -463,6 +496,9 @@ def supersede(repo: Path, state: State, names: Iterable[str]) -> None:
             own = reference.own_picture(platform.key)
             if own.is_file():
                 own.unlink()
+        if reference.shared_picture.is_file():
+            # Out of the way, so that a picture found there later can only be a new one.
+            reference.shared_picture.replace(reference.set_aside)
 
 
 LABELS = {
@@ -537,14 +573,16 @@ def render(repo: Path, state: State, language: str) -> str:
         lines += ["", "## " + labels["pairs"]]
         for platform, reference in pairs:
             picture = reference.picture(platform.key)
+            capture = capture_of(repo, platform, reference.name)
             lines.append(
-                "- `%s` `%s`: reference %s, capture `%s`, layout `%s`"
+                "- `%s` `%s`: reference %s, capture `%s`, layout `%s`, digest `%s`"
                 % (
                     platform.key,
                     reference.name,
                     "`%s`" % picture.relative_to(repo).as_posix() if picture else "none",
-                    capture_of(repo, platform, reference.name).relative_to(repo).as_posix(),
+                    capture.relative_to(repo).as_posix(),
                     reference.page.relative_to(repo).as_posix(),
+                    digest_of(capture)[:8],
                 )
             )
         lines += ["", "Page: `%s`" % PAGE]
@@ -589,7 +627,7 @@ def render_page(repo: Path, state: State, language: str) -> str:
         if picture is None:
             parts.append("<p>%s</p>" % html.escape(labels["words"]))
         kept = notes.get(reference.name, {}).get(platform.key, {})
-        if kept.get("capture") == hashlib.sha256(capture.read_bytes()).hexdigest()[:16]:
+        if kept.get("capture") == digest_of(capture)[:16]:
             items = "".join("<li>%s</li>" % html.escape(text) for text in kept["notes"])
             parts.append("<ul>%s</ul>" % items)
         parts.append('<div class="pair">')
