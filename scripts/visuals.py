@@ -1,0 +1,555 @@
+#!/usr/bin/env python3
+"""The look of the screens: visual references, captures and approvals.
+
+A reference is a picture of how a screen must look, in spec/ui. A capture is what a
+platform showed in its last test run. This script pairs them, says which pairs the
+user has not approved yet, and records an approval. It never judges a capture against
+a picture of another app: a reviewer lists the differences and the user decides.
+
+    visuals.py [repo]                                  the state of every reference
+    visuals.py [repo] --note <platform> <ref> <text>   a difference, for the review page
+    visuals.py [repo] --approve <platform> <ref>...    the user approved these captures
+    visuals.py [repo] --supersede <ref>...             the look of these is about to change
+
+It exits with 0 when every reference is approved on every platform it applies to, or
+when there is none, 1 when one is not, 2 when the references cannot be read.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import html
+import json
+import re
+import shutil
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, Iterable, List, Optional, Set, Tuple
+from urllib.parse import quote
+
+import pictures
+import platforms as catalog
+import traceability as trace
+from platforms import Platform
+
+APPROVED = "approved"
+TO_REVIEW = "to_review"
+CHANGED = "changed"
+MISSING = "missing"
+NOT_APPLICABLE = "n/a"
+
+CAPTURED = "captured"
+RECONSTRUCTED = "reconstructed"
+SUPERSEDED = "superseded"
+SOURCES = (CAPTURED, RECONSTRUCTED, SUPERSEDED)
+
+UI = "spec/ui"
+TOKENS = "spec/brand/tokens.json"
+TRACE = "trace/ui"
+RECORDS = TRACE + "/approved.json"
+NOTES = TRACE + "/notes.json"
+PAGE = TRACE + "/review.html"
+
+NAME = re.compile(r"([a-z][a-z0-9-]*)\.([a-z][a-z0-9-]*)\.(light|dark)")
+# A row of the table of references: the only rows whose first cell is in backticks.
+ROW = re.compile(r"^\s*\|\s*`([^`]*)`\s*\|([^|]*)\|([^|]*)\|([^|]*)\|\s*$")
+REFERENCE_LINE = re.compile(r"^\s*-\s*(?:Riferimento|Reference)\s*:\s*(.+?)\s*$", re.IGNORECASE)
+
+VisualError = catalog.RepositoryError
+
+
+@dataclass
+class Reference:
+    name: str
+    screen: str
+    # The path of its picture without what comes after the mode: spec/ui/cart/full.light
+    stem: Path
+    page: Path
+    layout: str
+    source: str
+    platforms: Optional[Set[str]] = None
+
+    def applies(self, key: str) -> bool:
+        return self.platforms is None or key in self.platforms
+
+    def own_picture(self, key: str) -> Path:
+        return self.stem.with_name("%s.%s.png" % (self.stem.name, key))
+
+    @property
+    def shared_picture(self) -> Path:
+        return self.stem.with_name(self.stem.name + ".png")
+
+    def picture(self, key: str) -> Optional[Path]:
+        """What this reference looks like on a platform, or None when only words say it."""
+        if self.own_picture(key).is_file():
+            return self.own_picture(key)
+        return self.shared_picture if self.source == CAPTURED else None
+
+
+@dataclass
+class Cell:
+    status: str
+    reason: str = ""
+
+
+@dataclass
+class State:
+    platforms: List[Platform]
+    references: List[Reference]
+    cells: Dict[Tuple[str, str], Cell] = field(default_factory=dict)
+    # What --approve asked for and could not be recorded.
+    refused: List[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return all(cell.status in (APPROVED, NOT_APPLICABLE) for cell in self.cells.values())
+
+
+def read_references(repo: Path, platforms: List[Platform]) -> List[Reference]:
+    """Every row of the tables of references, in the order of the files."""
+    known = set(catalog.BY_KEY) | {platform.key for platform in platforms}
+    active = {platform.key for platform in platforms}
+    references: Dict[str, Reference] = {}
+    base = repo / UI
+    for page in sorted(base.glob("*.md")):
+        lines = trace.read_source(page).splitlines()
+        layout = "\n".join(line for line in lines if not line.lstrip().startswith("|"))
+        for line in lines:
+            row = ROW.match(line)
+            if not row:
+                continue
+            name, where, _, source = (cell.strip() for cell in row.groups())
+            parts = NAME.fullmatch(name)
+            if not parts:
+                raise VisualError(
+                    "%s: a reference is named <screen>.<state>.<light or dark>: %r" % (page.name, name)
+                )
+            if parts.group(1) != page.stem:
+                raise VisualError("%s: %s belongs in %s.md" % (page.name, name, parts.group(1)))
+            if name in references:
+                raise VisualError("%s: %s is there twice" % (page.name, name))
+            if source not in SOURCES:
+                raise VisualError(
+                    "%s: the source of %s must be one of %s: %r"
+                    % (page.name, name, ", ".join(SOURCES), source)
+                )
+            restriction = None
+            if where != "all":
+                restriction = {part.strip() for part in where.split(",") if part.strip()}
+                unknown = sorted(restriction - known)
+                if unknown or not restriction & active:
+                    raise VisualError(
+                        "%s: %s must apply to 'all' or to platforms of this app: %r"
+                        % (page.name, name, where)
+                    )
+            references[name] = Reference(
+                name=name,
+                screen=page.stem,
+                stem=base / page.stem / ("%s.%s" % parts.group(2, 3)),
+                page=page,
+                layout=layout,
+                source=source,
+                platforms=restriction,
+            )
+    check_pictures(repo, references.values(), platforms)
+    return list(references.values())
+
+
+def check_pictures(
+    repo: Path, references: Iterable[Reference], platforms: List[Platform]
+) -> None:
+    """A captured reference has its picture, and every picture has its reference."""
+    expected = set()
+    for reference in references:
+        expected.add(reference.shared_picture)
+        for platform in platforms:
+            expected.add(reference.own_picture(platform.key))
+            if not reference.applies(platform.key):
+                continue
+            picture = reference.picture(platform.key)
+            if picture is not None and not picture.is_file():
+                raise VisualError(
+                    "%s has no picture: %s" % (reference.name, picture.relative_to(repo).as_posix())
+                )
+    for picture in sorted((repo / UI).glob("*/*")):
+        if picture.is_file() and not picture.name.startswith(".") and picture not in expected:
+            raise VisualError(
+                "%s belongs to no reference" % picture.relative_to(repo).as_posix()
+            )
+
+
+def scenarios_by_reference(
+    repo: Path, references: List[Reference]
+) -> Dict[str, List[trace.Scenario]]:
+    known: Dict[str, List[trace.Scenario]] = {reference.name: [] for reference in references}
+    for scenario in trace.parse_scenarios(repo):
+        for line in scenario.text:
+            match = REFERENCE_LINE.match(line)
+            if not match:
+                continue
+            for name in (part.strip().strip("`") for part in match.group(1).split(",")):
+                if name not in known:
+                    raise VisualError("%s names an unknown reference: %s" % (scenario.id, name))
+                known[name].append(scenario)
+    return known
+
+
+def basis(repo: Path, reference: Reference, key: str) -> str:
+    """Identifies what a capture was approved against: picture, layout and tokens."""
+    digest = hashlib.sha256()
+    picture = reference.picture(key)
+    tokens = repo / TOKENS
+    words = "\n".join(
+        " ".join(line.split()) for line in reference.layout.splitlines() if line.strip()
+    )
+    for part in (
+        picture.read_bytes() if picture else b"",
+        words.encode("utf-8"),
+        tokens.read_bytes() if tokens.is_file() else b"",
+    ):
+        digest.update(hashlib.sha256(part).digest())
+    return digest.hexdigest()[:16]
+
+
+def read_json(repo: Path, name: str) -> dict:
+    path = repo / name
+    if not path.is_file():
+        return {}
+    try:
+        content = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise VisualError("%s is not valid JSON: %s" % (name, error))
+    if not isinstance(content, dict) or not all(isinstance(v, dict) for v in content.values()):
+        raise VisualError("%s must map each reference to its platforms" % name)
+    return content
+
+
+def write_json(repo: Path, name: str, content: dict) -> None:
+    path = repo / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(content, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def capture_of(repo: Path, platform: Platform, name: str) -> Path:
+    return repo / platform.captures / (name + ".png")
+
+
+def approved_picture(repo: Path, key: str, name: str) -> Path:
+    return repo / TRACE / key / (name + ".png")
+
+
+def look(
+    repo: Path,
+    reference: Reference,
+    platform: Platform,
+    shown: bool,
+    old_run: Optional[str],
+    record: Optional[str],
+) -> Cell:
+    """The state of one reference on one platform it applies to."""
+    if not shown:
+        return Cell(MISSING, "no scenario of this platform names it")
+    if not platform.captures:
+        return Cell(MISSING, "the contract of this platform names no captures folder")
+    capture = capture_of(repo, platform, reference.name)
+    if not capture.is_file():
+        return Cell(MISSING, "the last test run left no capture")
+    if old_run:
+        return Cell(MISSING, "the last test run is older than %s" % old_run)
+    approved = approved_picture(repo, platform.key, reference.name)
+    if record is None or not approved.is_file():
+        return Cell(TO_REVIEW)
+    if record != basis(repo, reference, platform.key):
+        return Cell(CHANGED, "the picture, the layout or the tokens changed after the approval")
+    if not pictures.same(approved, capture):
+        return Cell(CHANGED, "the screen looks different from the approved one")
+    return Cell(APPROVED)
+
+
+def build_state(repo: Path) -> State:
+    platforms = catalog.active_platforms(catalog.load_config(repo))
+    state = State(platforms, read_references(repo, platforms))
+    if not state.references:
+        return state
+    scenarios = scenarios_by_reference(repo, state.references)
+    records = read_json(repo, RECORDS)
+    for platform in platforms:
+        old_run = trace.changed_since_the_run(repo, platform)
+        for reference in state.references:
+            cell = Cell(NOT_APPLICABLE)
+            if reference.applies(platform.key):
+                shown = any(trace.applies(s, platform.key) for s in scenarios[reference.name])
+                record = records.get(reference.name, {}).get(platform.key)
+                cell = look(repo, reference, platform, shown, old_run, record)
+            state.cells[reference.name, platform.key] = cell
+    return state
+
+
+def find(state: State, key: str, name: str, option: str) -> Tuple[Platform, Reference]:
+    platform = next((p for p in state.platforms if p.key == key), None)
+    if platform is None:
+        raise VisualError("%s: %s is not a platform of this app" % (option, key))
+    reference = next((r for r in state.references if r.name == name), None)
+    if reference is None or not reference.applies(key):
+        raise VisualError("%s: %s is not a reference of %s" % (option, name, key))
+    return platform, reference
+
+
+def approve(repo: Path, state: State, pairs: Iterable[Tuple[str, str]]) -> List[str]:
+    """Record the captures the user approved. Returns what could not be recorded."""
+    refused = []
+    found = [find(state, key, name, "--approve") for key, name in pairs]
+    records = read_json(repo, RECORDS)
+    for platform, reference in found:
+        key, name = platform.key, reference.name
+        cell = state.cells[name, key]
+        if cell.status == MISSING:
+            refused.append("%s on %s was not approved: %s" % (name, key, cell.reason))
+            continue
+        capture = capture_of(repo, platform, name)
+        approved = approved_picture(repo, key, name)
+        approved.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(str(capture), str(approved))
+        if reference.source == SUPERSEDED:
+            # The old app no longer says how this screen looks: from now on the app does.
+            reference.stem.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(str(capture), str(reference.own_picture(key)))
+        records.setdefault(name, {})[key] = basis(repo, reference, key)
+    write_json(repo, RECORDS, records)
+    return refused
+
+
+def note(repo: Path, state: State, key: str, name: str, text: str) -> None:
+    """Keep a difference for the review page, for as long as the capture stays the same."""
+    platform, reference = find(state, key, name, "--note")
+    capture = capture_of(repo, platform, name)
+    if not platform.captures or not capture.is_file():
+        raise VisualError("--note: there is no capture of %s on %s" % (name, key))
+    digest = hashlib.sha256(capture.read_bytes()).hexdigest()[:16]
+    notes = read_json(repo, NOTES)
+    kept = notes.setdefault(name, {}).get(key, {})
+    if kept.get("capture") != digest:
+        kept = {"capture": digest, "notes": []}
+    if text not in kept["notes"]:
+        kept["notes"].append(text)
+    notes[name][key] = kept
+    write_json(repo, NOTES, notes)
+
+
+def supersede(repo: Path, state: State, names: Iterable[str]) -> None:
+    """The look of these references is about to change: their pictures no longer hold."""
+    for name in names:
+        reference = next((r for r in state.references if r.name == name), None)
+        if reference is None:
+            raise VisualError("--supersede: %s is not a reference" % name)
+        lines = reference.page.read_text(encoding="utf-8").splitlines(keepends=True)
+        for index, line in enumerate(lines):
+            row = ROW.match(line)
+            if row and row.group(1).strip() == name:
+                start, end = row.span(4)
+                lines[index] = "%s %s %s" % (line[:start], SUPERSEDED, line[end:])
+        reference.page.write_text("".join(lines), encoding="utf-8")
+        for platform in state.platforms:
+            own = reference.own_picture(platform.key)
+            if own.is_file():
+                own.unlink()
+
+
+LABELS = {
+    "en": {
+        "title": "Look of the screens",
+        "reference": "Reference",
+        APPROVED: "approved",
+        TO_REVIEW: "to review",
+        CHANGED: "changed",
+        MISSING: "missing",
+        NOT_APPLICABLE: "not applicable",
+        "reasons": "Why",
+        "pairs": "To review",
+        "none": "This app has no visual references.",
+        "aligned": "Result: every look is approved",
+        "misaligned": "Result: not every look is approved",
+        "wanted": "Reference",
+        "shown": "This platform",
+        "words": "There is no picture of this one: the layout below says how it must look.",
+    },
+    "it": {
+        "title": "Aspetto delle schermate",
+        "reference": "Riferimento",
+        APPROVED: "approvato",
+        TO_REVIEW: "da rivedere",
+        CHANGED: "cambiato",
+        MISSING: "manca",
+        NOT_APPLICABLE: "non applicabile",
+        "reasons": "Perché",
+        "pairs": "Da rivedere",
+        "none": "Questa app non ha riferimenti visivi.",
+        "aligned": "Risultato: ogni aspetto è approvato",
+        "misaligned": "Risultato: non ogni aspetto è approvato",
+        "wanted": "Riferimento",
+        "shown": "Questa piattaforma",
+        "words": "Di questo non c'è un'immagine: la disposizione qui sotto dice come deve apparire.",
+    },
+}
+
+
+def pairs_to_review(state: State) -> List[Tuple[Platform, Reference]]:
+    return [
+        (platform, reference)
+        for platform in state.platforms
+        for reference in state.references
+        if state.cells[reference.name, platform.key].status in (TO_REVIEW, CHANGED)
+    ]
+
+
+def render(repo: Path, state: State, language: str) -> str:
+    labels = LABELS.get(language, LABELS["en"])
+    if not state.references:
+        return labels["none"] + "\n"
+    lines = ["# " + labels["title"], ""]
+    lines.append(
+        "| " + " | ".join([labels["reference"]] + [p.label for p in state.platforms]) + " |"
+    )
+    lines.append("|" + "---|" * (len(state.platforms) + 1))
+    reasons = []
+    for reference in state.references:
+        cells = [state.cells[reference.name, p.key] for p in state.platforms]
+        lines.append(
+            "| " + " | ".join(["`%s`" % reference.name] + [labels[c.status] for c in cells]) + " |"
+        )
+        for platform, cell in zip(state.platforms, cells):
+            if cell.reason:
+                reasons.append("- %s, `%s`: %s" % (platform.label, reference.name, cell.reason))
+    if reasons:
+        lines += ["", "## " + labels["reasons"]] + reasons
+    pairs = pairs_to_review(state)
+    if pairs:
+        lines += ["", "## " + labels["pairs"]]
+        for platform, reference in pairs:
+            picture = reference.picture(platform.key)
+            lines.append(
+                "- `%s` `%s`: reference %s, capture `%s`, layout `%s`"
+                % (
+                    platform.key,
+                    reference.name,
+                    "`%s`" % picture.relative_to(repo).as_posix() if picture else "none",
+                    capture_of(repo, platform, reference.name).relative_to(repo).as_posix(),
+                    reference.page.relative_to(repo).as_posix(),
+                )
+            )
+        lines += ["", "Page: `%s`" % PAGE]
+    lines += ["", "**%s**" % labels["aligned" if state.ok else "misaligned"], ""]
+    return "\n".join(lines)
+
+
+STYLE = """
+body { font: 16px system-ui, sans-serif; margin: 2rem; color-scheme: light dark; }
+section { margin-bottom: 3rem; }
+.pair { display: flex; gap: 2rem; flex-wrap: wrap; align-items: flex-start; }
+figure { margin: 0; }
+img { width: 320px; max-width: 100%; border: 1px solid #8888; }
+figcaption { margin-bottom: .5rem; font-weight: 600; }
+pre { white-space: pre-wrap; max-width: 60rem; }
+"""
+
+
+def render_page(repo: Path, state: State, language: str) -> str:
+    """The pairs to review, side by side. Paths are relative to the page."""
+    labels = LABELS.get(language, LABELS["en"])
+    notes = read_json(repo, NOTES)
+
+    def figure(title: str, path: Path) -> str:
+        source = "../../" + quote(path.relative_to(repo).as_posix())
+        return '<figure><figcaption>%s</figcaption><img src="%s" alt=""></figure>' % (
+            html.escape(title), source,
+        )
+
+    parts = [
+        "<!DOCTYPE html>",
+        '<html lang="%s"><head><meta charset="utf-8">' % html.escape(language),
+        "<title>%s</title><style>%s</style></head><body>" % (html.escape(labels["title"]), STYLE),
+        "<h1>%s</h1>" % html.escape(labels["title"]),
+    ]
+    for platform, reference in pairs_to_review(state):
+        capture = capture_of(repo, platform, reference.name)
+        picture = reference.picture(platform.key)
+        parts.append(
+            "<section><h2>%s · %s</h2>" % (html.escape(reference.name), html.escape(platform.label))
+        )
+        if picture is None:
+            parts.append("<p>%s</p>" % html.escape(labels["words"]))
+        kept = notes.get(reference.name, {}).get(platform.key, {})
+        if kept.get("capture") == hashlib.sha256(capture.read_bytes()).hexdigest()[:16]:
+            items = "".join("<li>%s</li>" % html.escape(text) for text in kept["notes"])
+            parts.append("<ul>%s</ul>" % items)
+        parts.append('<div class="pair">')
+        if picture is not None:
+            parts.append(figure(labels["wanted"], picture))
+        parts.append(figure(labels["shown"], capture))
+        parts.append("</div>")
+        if picture is None:
+            parts.append("<pre>%s</pre>" % html.escape(reference.layout.strip()))
+        parts.append("</section>")
+    parts.append("</body></html>\n")
+    return "\n".join(parts)
+
+
+def write_page(repo: Path, state: State, language: str) -> None:
+    page = repo / PAGE
+    if pairs_to_review(state):
+        page.parent.mkdir(parents=True, exist_ok=True)
+        ignored = page.with_name(".gitignore")
+        if not ignored.exists():
+            ignored.write_text("review.html\nnotes.json\n", encoding="utf-8")
+        page.write_text(render_page(repo, state, language), encoding="utf-8")
+    elif page.exists():
+        page.unlink()
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="The look of the screens of a multipla app.")
+    parser.add_argument(
+        "repo", nargs="?", default=".", help="app repository (default: current directory)"
+    )
+    parser.add_argument(
+        "--approve", nargs="+", action="append", default=[], metavar=("PLATFORM", "REFERENCE"),
+        help="record the captures the user approved on a platform",
+    )
+    parser.add_argument(
+        "--note", nargs=3, action="append", default=[], metavar=("PLATFORM", "REFERENCE", "TEXT"),
+        help="keep a difference for the review page",
+    )
+    parser.add_argument(
+        "--supersede", nargs="+", default=[], metavar="REFERENCE",
+        help="the look of these references is about to change: their pictures no longer hold",
+    )
+    args = parser.parse_args(argv)
+    repo = Path(args.repo).resolve()
+    refused: List[str] = []
+    try:
+        language = str(catalog.load_config(repo).get("spec_language", "en"))
+        if any(len(names) < 2 for names in args.approve):
+            raise VisualError("--approve needs a platform and at least one reference")
+        state = build_state(repo)
+        if args.supersede:
+            supersede(repo, state, args.supersede)
+        for key, name, text in args.note:
+            note(repo, state, key, name, text)
+        if args.approve:
+            pairs = [(names[0], name) for names in args.approve for name in names[1:]]
+            refused = approve(repo, state, pairs)
+        if args.supersede or args.approve:
+            state = build_state(repo)
+        write_page(repo, state, language)
+        print(render(repo, state, language))
+    except (VisualError, OSError) as error:
+        print("visuals: %s" % error, file=sys.stderr)
+        return 2
+    for problem in refused:
+        print("visuals: %s" % problem, file=sys.stderr)
+    return 0 if state.ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
