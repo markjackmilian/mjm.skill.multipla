@@ -396,6 +396,30 @@ class KeptNotesTest(VisualsTest):
         self.run_script("--note", "ios", "cart.full.light", "the title is bold")
         self.assertIn("notes.json", (self.repo / "trace/ui/.gitignore").read_text().split())
 
+    def test_recording_a_note_succeeds_while_the_look_is_not_approved(self):
+        self.with_references()
+        self.capture("ios")
+        code, out = self.run_script("--note", "ios", "cart.full.light", "the title is bold")
+        self.assertEqual(code, 0, self.err)
+        self.assertIn("cart.full.light", out)
+        self.assertIn("the title is bold", (self.repo / v.NOTES).read_text(encoding="utf-8"))
+        self.assertEqual(self.run_script()[0], 1)
+
+    def test_a_note_that_cannot_be_recorded_is_an_error(self):
+        self.with_references()
+        self.capture("ios")
+        for key, name in [("ios", "cart.empty.light"), ("web", "cart.full.light"), ("android", "cart.full.light")]:
+            code, _ = self.run_script("--note", key, name, "the title is bold")
+            self.assertEqual(code, 2, (key, name))
+        self.assertFalse((self.repo / v.NOTES).exists())
+
+    def test_a_note_beside_another_action_keeps_the_code_of_the_look(self):
+        self.with_references()
+        self.capture("ios")
+        note = ["--note", "ios", "cart.full.light", "the title is bold"]
+        self.assertEqual(self.run_script(*note, "--approve", "ios", "cart.full.light")[0], 1)
+        self.assertEqual(self.run_script(*note, "--supersede", "cart.full.light")[0], 1)
+
     def test_a_malformed_note_is_reported_with_its_file(self):
         self.with_references()
         self.capture("ios")

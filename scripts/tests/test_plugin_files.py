@@ -162,6 +162,41 @@ class AgentsTest(unittest.TestCase):
                 "With `Look`, correct the differences it lists, even though no test fails; when the "
                 "brief names nothing else, skip step 3 and write `none` under `Scenarios`.", text, name)
 
+    def test_every_agent_deletes_only_the_tests_it_was_told_to(self):
+        for name in self.REPORT_HEADINGS:
+            text = self.agent(name)
+            cycle = text[text.index("## Work cycle"):text.index("## Tests")]
+            self.assertIn(
+                "Delete only a test named in `Removed`. When your change makes the test of another "
+                "scenario look for something that is no longer there, update how the test finds it "
+                "and keep what it checks.", cycle, name)
+
+    def test_the_status_bar_no_capture_shows_must_be_readable(self):
+        for name in self.REPORT_HEADINGS:
+            section = self.look_section(name)
+            self.assertIn(
+                "A capture leaves out what the system draws over the app, so nobody checks it there.",
+                section, name)
+            self.assertIn(
+                "Where there is a status bar, the app still chooses whether its text and icons are "
+                "light or dark: make them readable on what is behind them, on every screen and in "
+                "both modes.", section, name)
+        text = self.agent("android-kotlin")
+        code = text[text.index("## App code"):text.index("## The look")]
+        for word in ("`enableEdgeToEdge`", "`SystemBarStyle.dark(...)`", "`isAppearanceLightStatusBars = false`",
+                     "follows the mode of the device, not the color of the header"):
+            self.assertIn(word, code)
+
+    def test_the_text_sizes_of_a_reference_still_grow(self):
+        for name in self.REPORT_HEADINGS:
+            self.assertIn(
+                "The text sizes of a reference are those at the default text size of the system: "
+                "they still grow when the user asks for larger text.", self.look_section(name), name)
+        text = self.agent("ios-swift")
+        code = text[text.index("## App code"):text.index("## The look")]
+        self.assertIn("`@ScaledMetric`", code)
+        self.assertIn("`Font.custom(_:size:relativeTo:)`", code)
+
     def test_every_agent_finds_the_reference_line_in_both_spec_languages(self):
         for name in self.REPORT_HEADINGS:
             text = self.agent(name)
@@ -221,6 +256,15 @@ class AgentsTest(unittest.TestCase):
         text = self.agent(p.REVIEWER_AGENT)
         self.assertIn("every sentence of the layout that applies to the state and the mode of this reference", text)
         self.assertIn("A layout file describes the whole screen.", text)
+
+    def test_the_reviewer_looks_again_at_weights_and_corners(self):
+        text = self.agent(p.REVIEWER_AGENT)
+        section = text[text.index("## How to compare"):text.index("## Allowed differences")]
+        self.assertIn("go through both pictures a second time, element by element", section)
+        self.assertIn(
+            "for every text, whether its strokes are thicker or thinner than in the reference, "
+            "compared with the other texts of the same picture;", section)
+        self.assertIn("for every box, button and label, whether its corners are as round as in the reference.", section)
 
     def test_the_reviewer_does_not_choose_between_picture_and_layout(self):
         text = self.agent(p.REVIEWER_AGENT)
@@ -435,6 +479,13 @@ class SkillsTest(unittest.TestCase):
         self.assertIn('visuals.py" . --supersede <reference>', section)
         self.assertIn("reviewed again on every platform", section)
         self.assertIn("earlier approvals lapse: tell the user", section)
+
+    def test_a_note_is_only_for_what_the_user_should_see(self):
+        section = self.shared("## The look of the screens", "\n## Working branch")
+        step = section[section.index("--note <platform key>"):section.index("5. **The user approves.**")]
+        self.assertIn("exits with 0 once the note is recorded, also while the look is not approved", step)
+        self.assertIn(
+            "A note is for what the user should see on the page: never write one to try the command.", step)
 
     def test_three_rounds_leave_the_user_a_way_out(self):
         section = self.shared("## The look of the screens", "\n## Working branch")

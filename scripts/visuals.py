@@ -12,7 +12,8 @@ a picture of another app: a reviewer lists the differences and the user decides.
     visuals.py [repo] --supersede <ref>...             the look of these is about to change
 
 It exits with 0 when every reference is approved on every platform it applies to, or
-when there is none, 1 when one is not, 2 when the references cannot be read.
+when there is none, 1 when one is not, 2 when the references cannot be read or a name
+does not exist. With --note alone it exits with 0 once the notes are recorded.
 """
 from __future__ import annotations
 
@@ -650,6 +651,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
     for problem in refused:
         print("visuals: %s" % problem, file=sys.stderr)
+    if args.note and not (args.approve or args.supersede):
+        return 0  # A note is written while a look waits for the user: that is no failure.
     return 0 if state.ok else 1
 
 

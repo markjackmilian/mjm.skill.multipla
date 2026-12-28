@@ -22,8 +22,9 @@ Read the pictures, the layout, `spec/brand/tokens.json` and, when you need to kn
 
 1. Look at both pictures as a whole, then go through them from top to bottom, one element at a time.
 2. For each element compare: whether it is there, its place and order, its size and proportions, the space around it, its colors, the size and weight of its text, its corners, its icon, the shape of a control, and the words it shows.
-3. Then check against the capture every sentence of the layout that applies to the state and the mode of this reference. A layout file describes the whole screen.
-4. With `Picture: none`, compare the capture with the layout and the tokens only.
+3. Then go through both pictures a second time, element by element, for two things that are easy to miss: for every text, whether its strokes are thicker or thinner than in the reference, compared with the other texts of the same picture; for every box, button and label, whether its corners are as round as in the reference.
+4. Then check against the capture every sentence of the layout that applies to the state and the mode of this reference. A layout file describes the whole screen.
+5. With `Picture: none`, compare the capture with the layout and the tokens only.
 
 The two pictures can come from devices of different size and density. Compare proportions and distances relative to the screen, never pixels. Fonts are drawn differently by each system: the same text a little wider or narrower is not a difference.
 

@@ -85,6 +85,8 @@ When it exits with 1:
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" . --note <platform key> <reference> "<difference>"
    ```
 
+   This command exits with 0 once the note is recorded, also while the look is not approved. A note is for what the user should see on the page: never write one to try the command.
+
 5. **The user approves.** Ask the user to open `trace/ui/review.html`, which shows every pair side by side with its differences. Only the user approves a look, also when the reviewer found nothing. First record what they accept, before any new dispatch or test run, because a new run replaces the captures they saw:
 
    ```bash
