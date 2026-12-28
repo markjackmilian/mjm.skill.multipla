@@ -544,7 +544,7 @@ def decide(repo: Path, port: dict, words: List[str], reason: Optional[str]) -> L
             if decision != DROP and stays_open and not single:
                 left.append(entry["id"])
                 continue
-            if entry.get("decision") not in (None, decision):
+            if entry.get("decision") is not None and (entry["decision"], entry.get("reason")) != (decision, reason):
                 replaced.append("%s (was %s)" % (entry["id"], described(entry)))
             entry.update(decision=decision, reason=reason)
             written.append(entry["id"])
@@ -608,7 +608,7 @@ class App:
         """Why a name cannot cover the entry, or None when it can."""
         if self.has(entry, name):
             return None
-        if entry["kind"] == "brand" and (name in self.scenarios or self.is_group(name)):
+        if entry["kind"] == "brand" and (name in self.scenarios or name in self.references or self.is_group(name)):
             return (
                 "%s is not a token or an asset: a brand entry is covered by a token such as "
                 "colors.primary or by a file under %s" % (name, ASSETS)
@@ -805,13 +805,12 @@ def read_old_app(state: State, port: dict, old: Path) -> None:
             state.unknown_changes = True
         else:
             state.changed = changed_since_read(port, listed, old)
+    # Some cited files gone is no reason to stop: git lists a deleted file as changed until
+    # --pin, and without git nobody can tell.
     if not files:
         state.missing = "is empty"
-    else:
-        # A file git lists as changed is already in the section on changes: it is named once.
-        gone = sorted({parts[0] for parts in cited_by if not old_app.present(old, parts[0])} - set(state.changed))
-        if gone:
-            state.missing = "does not hold %s" % shown(gone)
+    elif cited and not any(old_app.present(old, path) for path in cited):
+        state.missing = "holds no file the entries cite"
 
 
 def by_feature(entries: Iterable[dict]) -> List[str]:

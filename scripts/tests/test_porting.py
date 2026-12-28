@@ -406,6 +406,12 @@ class DecisionTest(PortCase):
         self.assertIn("replaced: P-001 (was drop: old)", self.done("--decide", "keep", "P-001"))
         self.assertEqual(self.entries()["P-001"]["decision"], "keep")
 
+    def test_a_replaced_reason_is_always_shown(self):
+        self.done("--decide", "change", "P-001", "--reason", "A")
+        self.assertIn("replaced: P-001 (was change: A)", self.done("--decide", "change", "P-001", "--reason", "B"))
+        self.assertEqual(self.entries()["P-001"]["reason"], "B")
+        self.assertNotIn("replaced", self.done("--decide", "change", "P-001", "--reason", "B"))
+
     def test_a_feature_leaves_what_was_decided_before(self):
         self.done("--decide", "drop", "P-001", "--reason", "old")
         out = self.done("--decide", "keep", "cart")
@@ -541,6 +547,9 @@ class CoverageTest(PortCase):
         self.refused("--cover", "P-003", "colors", says="is not a token or an asset")
         self.refused("--cover", "P-003", "SC-002", says="is not a token or an asset")
 
+    def test_a_brand_entry_is_not_covered_by_a_reference(self):
+        self.refused("--cover", "P-003", "cart.full.light", says="is not a token or an asset")
+
     def test_close_waits_for_every_scenario_the_matrix_has(self):
         self.cover()
         self.approve()
@@ -569,12 +578,14 @@ class CompletionTest(PortCase):
 
     def setUp(self):
         super().setUp()
+        self.write(self.old, "lib/other.x", "one\n")
         self.old_in_git()
         self.setup_port()
 
     def setup_port(self):
         self.started(
-            entry(), entry(kind="screen", what="The cart"), entry(kind="brand", what="The main color"),
+            entry(), entry(kind="screen", what="The cart", evidence=["lib/other.x:1"]),
+            entry(kind="brand", what="The main color"),
         )
         self.done("--decide", "keep", "cart")
         self.create_app()
@@ -598,6 +609,7 @@ class CompletionTest(PortCase):
     def test_without_git_the_port_completes_and_says_so(self):
         self.old, self.repo = self.old.with_name("plain"), self.repo.with_name("plain-new")
         self.write(self.old, "lib/cart.x", CART)
+        self.write(self.old, "lib/other.x", "one\n")
         self.write(self.old, "art/logo.png", GREY)
         self.repo.mkdir()
         self.setup_port()
@@ -607,6 +619,15 @@ class CompletionTest(PortCase):
             "Not checked: git does not follow the old app, so a later change cannot be seen.", out,
         )
         self.done("--close")
+
+    def test_a_deleted_cited_file_keeps_the_port_open_until_it_is_pinned(self):
+        (self.old / "lib/other.x").unlink()
+        code, out = self.run_script()
+        self.assertEqual(code, 1)
+        self.assertIn("- lib/other.x: P-002", out)
+        self.assertNotIn("Not checked: the folder", out)
+        self.done("--pin")
+        self.assertEqual(self.run_script()[0], 0)
 
 
 class OldAppTest(PortCase):
@@ -682,14 +703,15 @@ class OldAppTest(PortCase):
         self.assertIn("## Files of the old app\nNot checked: the folder is empty. Say where the old app is with --source.", out)
         self.refused("--close", says="still open")
 
-    def test_a_cited_file_that_is_not_there_is_named(self):
+    def test_a_folder_holding_none_of_the_cited_files_is_not_the_old_app(self):
         self.started(entry())
         (self.old / "lib/cart.x").unlink()
         code, out = self.run_script()
         self.assertEqual(code, 1)
         self.assertIn(
-            "Not checked: the folder does not hold lib/cart.x. Say where the old app is with --source.", out,
+            "Not checked: the folder holds no file the entries cite. Say where the old app is with --source.", out,
         )
+        self.refused("--close", says="still open")
 
     def test_a_cited_file_git_lists_as_gone_is_named_once(self):
         self.old_in_git()
