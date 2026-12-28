@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,44 @@ ENTRY = {
     "doubt": None,
     "out_of_scope": None,
 }
+CONFIG = {
+    "name": "Shop",
+    "spec_language": "en",
+    "platforms": {
+        "cli": {
+            "label": "Command line",
+            "built_with": "Python 3",
+            "contract": {
+                "tests": "cli/tests/*.py",
+                "test_name": r"def\s+(test_\w+)\s*\(",
+                "results": "cli/build/results",
+                "results_format": "junit",
+                "logs": ["cli/build/test.log"],
+                "captures": "cli/build/captures",
+            },
+        }
+    },
+}
+SPEC = """# F-001 Cart
+
+### SC-001 The app launches
+- Then: `app.root` is visible
+
+### SC-002 An item added twice
+- Given: "Milk" in the cart
+- When: I add "Milk"
+- Then: `cart.items` shows "Milk 2"
+- Reference: cart.full.light
+"""
+LAYOUT = """# Cart
+
+The title is at the top.
+
+| Reference | Platforms | Device | Source |
+|---|---|---|---|
+| `cart.full.light` | all | 393 x 852 | captured |
+"""
+TOKENS = {"colors": {"primary": {"light": "#112233", "dark": "#445566"}}}
 GREY = png(20, 20, lambda x, y: (128, 128, 128))
 
 
@@ -94,6 +133,10 @@ class PortCase(unittest.TestCase):
         self.inventory(*entries, **more)
         return self.done("--join")
 
+    def started(self, *entries):
+        self.done("--source", str(self.old))
+        self.join(*entries, ignored=[{"path": "art/**", "reason": "an example"}])
+
     def git(self, *arguments):
         subprocess.run(
             ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid"] + list(arguments),
@@ -104,6 +147,24 @@ class PortCase(unittest.TestCase):
         self.git("init", "-q")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "start")
+
+    def create_app(self, passing=True):
+        self.write(self.repo, "multipla.json", CONFIG)
+        self.write(self.repo, "spec/features/F-001-cart.md", SPEC)
+        self.write(self.repo, "spec/brand/tokens.json", TOKENS)
+        self.write(self.repo, "spec/ui/cart.md", LAYOUT)
+        self.write(self.repo, "spec/ui/cart/full.light.png", GREY)
+        self.write(self.repo, "cli/tests/a.py", "def test_SC001_a():\n    pass\ndef test_SC002_b():\n    pass\n")
+        self.write(
+            self.repo, "cli/build/results/r.xml",
+            '<testsuite><testcase name="test_SC001_a"/><testcase name="test_SC002_b">%s</testcase></testsuite>'
+            % ("" if passing else "<failure/>"),
+        )
+        self.write(self.repo, "cli/build/captures/cart.full.light.png", GREY)
+
+    def approve(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(p.visuals.main([str(self.repo), "--approve", "cli", "cart.full.light"]), 0)
 
 
 class SourceTest(PortCase):
@@ -307,6 +368,198 @@ class JoinTest(PortCase):
         self.join({"id": "P-001", "withdrawn": "it is only in a comment"})
         self.assertIn("added: P-002", self.join(entry()))
         self.assertEqual(self.entries()["P-002"]["decision"], None)
+
+
+class DecisionTest(PortCase):
+    def setUp(self):
+        super().setUp()
+        self.started(
+            entry(), entry(what="A doubt", doubt="Is it wanted?"),
+            entry(what="Sync", out_of_scope="backend"), entry(what="Other", feature="other"),
+        )
+
+    def decisions(self):
+        return [e["decision"] for e in self.map()["entries"]]
+
+    def test_a_feature_leaves_its_doubts_and_what_is_out_of_scope(self):
+        out = self.done("--decide", "keep", "cart")
+        self.assertIn("to decide one by one: P-002, P-003", out)
+        self.assertEqual(self.decisions(), ["keep", None, None, None])
+
+    def test_a_dropped_feature_is_dropped_whole(self):
+        self.refused("--decide", "drop", "cart", says="needs a --reason")
+        self.done("--decide", "drop", "cart", "--reason", "nobody uses it")
+        self.assertEqual(self.decisions(), ["drop", "drop", "drop", None])
+
+    def test_a_doubt_is_closed_by_an_answer(self):
+        self.refused("--decide", "keep", "P-002", says="the user's answer")
+        self.done("--decide", "keep", "P-002", "--reason", "Yes, as it is")
+        self.assertEqual(self.entries()["P-002"]["reason"], "Yes, as it is")
+
+    def test_what_is_out_of_scope_can_only_be_dropped(self):
+        self.refused("--decide", "keep", "P-003", says="can only be dropped")
+        self.refused("--decide", "change", "P-003", "--reason", "x", says="can only be dropped")
+        self.done("--decide", "drop", "P-003", "--reason", "no backend")
+
+    def test_a_replaced_decision_is_named(self):
+        self.done("--decide", "drop", "P-001", "--reason", "old")
+        self.assertIn("replaced: P-001 (was drop)", self.done("--decide", "keep", "cart"))
+
+    def test_a_change_says_what_it_becomes(self):
+        self.refused("--decide", "change", "P-001", says="needs a --reason")
+
+    def test_unknown_names_are_refused(self):
+        self.refused("--decide", "keep", "nothing", says="neither an entry nor a feature")
+        self.refused("--decide", "maybe", "cart", says="--decide needs")
+        self.refused("--order", "nothing", says="not a feature of the map")
+
+    def test_the_order_of_the_features_is_kept(self):
+        self.done("--order", "other")
+        self.assertEqual(p.features_of(p.load_map(self.repo)), ["other", "cart"])
+
+    def test_entries_are_shown_in_full(self):
+        out = self.done("--show", "P-002", "other")
+        self.assertIn("P-002 cart, rule, to decide: A doubt\n  evidence: lib/cart.x:2-4\n  doubt: Is it wanted?", out)
+        self.assertIn("P-004 other", out)
+
+    def test_before_the_app_exists_the_decisions_are_what_is_open(self):
+        code, out = self.run_script()
+        self.assertEqual(code, 1)
+        self.assertIn("- cart: P-001, P-002 (doubt), P-003 (out of scope)", out)
+        self.assertIn("the app is not created yet", out)
+        self.refused("--cover", "P-001", "SC-001", says="not created yet")
+
+    def test_a_map_broken_by_hand_says_where(self):
+        content = self.map()
+        content["entries"][2]["decision"] = "keep"
+        content["entries"][3]["id"] = "P-001"
+        self.write(self.repo, p.MAP, content)
+        self.refused(says="P-003: it is out of scope")
+        self.assertIn("P-001 is there twice", self.err)
+
+
+class CoverageTest(PortCase):
+    def setUp(self):
+        super().setUp()
+        self.started(
+            entry(), entry(kind="screen", what="The cart"), entry(kind="brand", what="The main color"),
+        )
+        self.done("--decide", "keep", "cart")
+        self.create_app()
+
+    def cover(self):
+        self.done("--cover", "P-001", "SC-002", "--cover", "P-002", "SC-002", "cart.full.light",
+                  "--cover", "P-003", "colors.primary")
+
+    def test_a_port_is_complete_when_everything_is_covered_green_and_approved(self):
+        self.cover()
+        code, out = self.run_script()
+        self.assertEqual(code, 1)
+        self.assertIn("- cart, cart.full.light is to review on Command line: P-002", out)
+        self.refused("--close", says="still open")
+        self.approve()
+        code, out = self.run_script()
+        self.assertEqual(code, 0, out)
+        self.assertIn("**Result: the port is complete**", out)
+        self.assertIn("For information: SC-001", out)
+
+    def test_an_entry_without_coverage_is_open(self):
+        out = self.run_script()[1]
+        self.assertIn("- cart, no scenario: P-001, P-002", out)
+        self.assertIn("- cart, no token or asset: P-003", out)
+
+    def test_a_screen_names_its_reference_where_the_app_has_any(self):
+        self.done("--cover", "P-002", "SC-002")
+        self.assertIn("- cart, no reference: P-002", self.run_script()[1])
+        self.write(self.repo, "spec/features/F-001-cart.md", SPEC.replace("- Reference: cart.full.light\n", ""))
+        (self.repo / "spec/ui/cart.md").unlink()
+        self.assertNotIn("no reference", self.run_script()[1])
+
+    def test_what_does_not_exist_covers_nothing(self):
+        for target, name in (("P-001", "SC-009"), ("P-001", "cart.empty.dark"), ("P-001", "colors.primary"),
+                             ("P-003", "colors.accent"), ("P-003", "spec/brand/assets/logo.png")):
+            self.refused("--cover", target, name, says="%s does not exist" % name)
+        self.write(self.repo, "spec/brand/assets/logo.png", GREY)
+        self.done("--cover", "P-003", "spec/brand/assets/logo.png")
+        (self.repo / "spec/brand/assets/logo.png").unlink()
+        self.assertIn("spec/brand/assets/logo.png does not exist", self.run_script()[1])
+
+    def test_a_token_named_like_a_reference_is_a_token(self):
+        self.done("--cover", "P-003", "colors.primary.light")
+
+    def test_a_scenario_that_is_not_green_keeps_the_port_open(self):
+        self.cover()
+        self.create_app(passing=False)
+        self.approve()
+        self.assertIn("SC-002 is fail on Command line: P-001", self.run_script()[1])
+
+    def test_a_dropped_entry_needs_no_coverage(self):
+        self.done("--decide", "drop", "P-001", "--reason", "old")
+        self.assertNotIn("P-001", self.run_script()[1])
+
+    def test_a_closed_port_is_a_record(self):
+        self.cover()
+        self.approve()
+        self.done("--close")
+        (self.repo / "spec/ui/cart.md").unlink()
+        self.old.rename(self.old.with_name("gone"))
+        self.assertIn("The port was closed on", self.done())
+        self.refused("--decide", "drop", "cart", "--reason", "x", says="its map is a record")
+        self.assertIn("P-001", self.done("--show", "P-001"))
+
+    def test_an_app_repository_that_is_broken_is_named(self):
+        self.write(self.repo, "spec/features/F-002-x.md", "### SC-002 Again\n")
+        self.refused(says="SC-002 is defined twice")
+
+
+class OldAppTest(PortCase):
+    def test_without_a_port_there_is_nothing_to_check(self):
+        self.refused(says="no port was started here")
+
+    def test_the_folder_can_move_without_reading_again(self):
+        self.old_in_git()
+        self.started(entry())
+        before = self.map()
+        moved = self.old.with_name("moved")
+        self.old.rename(moved)
+        code, out = self.run_script()
+        self.assertEqual(code, 1)
+        self.assertIn("the old app is not on this machine", out)
+        self.done("--source", str(moved))
+        self.assertEqual(self.map(), before)
+
+    def test_a_file_changed_after_the_reading_is_open_until_it_is_pinned(self):
+        self.old_in_git()
+        self.started(entry())
+        self.write(self.old, "lib/cart.x", CART + "\n// more\n")
+        out = self.run_script()[1]
+        self.assertIn("## Changed in the old app after it was read\n- lib/cart.x: P-001", out)
+        self.done("--pin")
+        self.assertNotIn("Changed in the old app", self.run_script()[1])
+
+    def test_it_works_where_git_does_not_start(self):
+        self.old_in_git()
+        self.started(entry())
+        path = os.environ["PATH"]
+        self.addCleanup(os.environ.__setitem__, "PATH", path)
+        os.environ["PATH"] = ""
+        self.assertEqual(self.run_script()[0], 1, self.err)
+
+    def test_a_file_nobody_accounted_for_keeps_the_port_open(self):
+        self.done("--source", str(self.old))
+        self.join(entry())
+        self.assertIn("## Files nobody accounted for\n1: art/logo.png", self.run_script()[1])
+        self.join(ignored=[{"path": "art/", "reason": "the store page"}])
+        out = self.run_script()[1]
+        self.assertNotIn("Files nobody accounted for", out)
+        self.assertIn("- `art/`, 1 files: the store page", out)
+
+    def test_patterns(self):
+        for pattern, path, matches in (
+            ("a/**", "a/b/c.x", True), ("a/", "a/b/c.x", True), ("a/*.x", "a/b/c.x", False),
+            ("**/c.x", "a/b/c.x", True), ("**/c.x", "c.x", True), ("a.x", "abx", False), ("a", "a/b", False),
+        ):
+            self.assertEqual(bool(p.matcher(pattern).fullmatch(path)), matches, (pattern, path))
 
 
 if __name__ == "__main__":
