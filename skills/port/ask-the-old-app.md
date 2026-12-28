@@ -1,6 +1,6 @@
 # Asking the old app
 
-How an open point is looked up in the old app while a port is open. `/multipla:port` and `/multipla:feature` both follow it. The old app only suggests an answer: the user gives it, and it holds once it is in the spec.
+How an open point is looked up in the old app while a port is open. `/multipla:port` and `/multipla:feature` both follow it. The old app only suggests an answer: the user gives it, and it holds once it is in the spec. The open questions of a draft are not looked up again: the study of the feature already did, and the user answers them.
 
 1. Write the brief of the reader and remember the state of the old app:
 

@@ -153,7 +153,7 @@ Every later commit of the change goes on the same branch. Never merge the branch
 git status --short -- . ':!trace'
 ```
 
-When it prints something, the commits of this change would take that work with them. Show it to the user and ask what it is. Work of their own is theirs to commit or to set aside first. What an interrupted change left is finished and committed first, as a change of its own, starting from what the check shows. **What it left uncommitted in `spec/` was never approved**: show the diff and ask for the approval before any agent works on it, and commit it as `spec: <summary>` after the yes. Go on only when the command prints nothing, or when the user says that the work belongs to this change.
+When it prints something, the commits of this change would take that work with them. Show it to the user and ask what it is. Work of their own is theirs to commit or to set aside first. What an interrupted change left is finished and committed first, as a change of its own, starting from what the check shows. **What it left uncommitted in `spec/` was never approved**: show the diff and ask for the approval before any agent works on it, and after the yes put it on its branch, as **Working branch** says, and commit it as `spec: <summary>`. Go on only when the command prints nothing, or when the user says that the work belongs to this change.
 
 List the platforms as **Platforms and languages** says.
 

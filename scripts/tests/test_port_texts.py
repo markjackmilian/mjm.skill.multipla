@@ -120,10 +120,12 @@ class ReaderTest(unittest.TestCase):
 
     def test_a_doubt_is_not_a_suggestion(self):
         self.assertIn(
-            "What the code does plainly is no doubt, even when it could be better: "
-            "write what it does, and leave improvements to the owner.",
+            "What could merely be better is no doubt: write what the code does, and leave improvements to the "
+            "owner. What looks like a mistake stays a doubt also when the code is plain, such as data that is "
+            "lost or a case left out.",
             self.text,
         )
+        self.assertNotIn("What the code does plainly is no doubt", self.text)
 
     def test_a_file_that_is_not_text_is_cited_by_its_path_alone(self):
         self.assertNotIn("A picture or a font is cited by its path alone.", self.text)
@@ -177,6 +179,13 @@ class AskingTest(unittest.TestCase):
         self.assertIn("Never pass the answer to a platform agent yourself", text)
         self.assertLess(text.index("--brief"), text.index("Task: question"))
         self.assertLess(text.index("Task: question"), text.index("--untouched"))
+
+    def test_the_open_questions_of_a_draft_are_not_looked_up_again(self):
+        first = between(read("skills", "port", "ask-the-old-app.md"), "How an open point", "\n\n")
+        self.assertIn(
+            "The open questions of a draft are not looked up again: the study of the feature already did, "
+            "and the user answers them.", first,
+        )
 
     def test_the_brief_names_the_features_the_map_has(self):
         text = read("skills", "port", "ask-the-old-app.md")
@@ -286,22 +295,63 @@ class PortSkillTest(unittest.TestCase):
         self.assertIn("When it shows only what covers them, the links were written", start)
 
     def test_a_change_of_the_old_app_reaches_what_was_built(self):
-        text = between(self.text, "**The old app changed after it was read.**", "\n\n")
-        self.assertIn("When it does not, `--pin` records it.", text)
+        """In this order: a new file is read whatever the answer, and --pin, which clears the list, is last."""
+        text = between(self.text, "**The old app changed after it was read.**", "\n\n**The check says")
+        points = re.findall(r"^\d\. (.*)$", text, re.M)
+        self.assertEqual(len(points), 5)
+        for point, sentences in zip(points, (
+            ("ask whether the port follows the change", "When it does not, only the last two points are left."),
+            ("Have the features concerned studied again, as in step 6, and ask what is to decide.",
+             "A feature not built yet follows in its turn."),
+            ("For a feature already brought over, an entry that says something new shows under `To cover` again",
+             "commit `port`, take it to `/multipla:feature` as a change, in the user's words, and link it"),
+            ("A new file that no left-out line covers shows under **Files nobody accounted for** too.",
+             "Whatever the answer, it goes to a reader as step 2 says, who cites it or leaves it out with the reason."),
+            ("Run `--pin`: it records the state the port follows, and removes the list.",
+             "Then commit `port`, with the message of rule 7."),
+        )):
+            for sentence in sentences:
+                self.assertIn(sentence, point)
+
+    def test_the_commit_before_feature_is_said_once(self):
+        rules = between(self.text, "## Rules", "## The map")
         self.assertIn(
-            "A new file that no left-out line covers shows under **Files nobody accounted for** too, whatever the answer: it goes to a reader "
-            "as step 2 says, who cites it or leaves it out with the reason.", text,
+            "7. **Commit `port/` before you call `/multipla:feature`**, which starts from a clean repository: "
+            "`chore: inventory of the old app`, unless a step gives another message.", rules,
         )
-        self.assertIn("After `--pin`, in either case, commit `port` with that message.", text)
-        self.assertIn("an entry that says something new shows under `To cover` again", text)
-        self.assertIn("Run `--pin` last", text)
+        self.assertEqual(self.text.count("starts from a clean repository"), 1)
+        self.assertEqual(self.text.count("`chore: inventory of the old app`"), 1)
+        step = self.step(6)
+        for order in ("commit `port`, then take it to `/multipla:feature` as a change",
+                      "Commit the map and the draft, then invoke `/multipla:feature` and name the draft",
+                      "commit `port`, and add the scenario through `/multipla:feature`"):
+            self.assertIn(order, step)
+
+    def test_a_name_of_the_old_app_runs_nothing_in_the_shell(self):
+        self.assertIn(
+            "Write every path and pattern of the old app in single quotes in a command, and never put in one a "
+            "name that holds a single quote: ask the user to rename that file, or take its folder instead.",
+            between(self.text, "## The map", "## Where to start"),
+        )
+        for command in ("--source '<folder>'", "--unignore '<path>'",
+                        "--brief orders 'src/orders' 'src/shared' 'README.md'"):
+            self.assertIn(command, self.text)
+        for option in ("--source", "--unignore"):
+            self.assertNotIn(option + ' "', self.text)
+
+    def test_a_screen_without_a_picture_gets_a_row_where_the_others_have_one(self):
+        """porting.py asks for a reference of every screen once the app has any."""
+        look = between(self.step(6), "- **Look** has", "\n- ")
+        self.assertIn(
+            "When other screens of the app have references and this one has no picture, it gets a "
+            "`reconstructed` row, described from the code.", look,
+        )
 
     def test_a_reader_can_be_given_files_and_get_back_what_was_left_out(self):
         step = self.step(2)
         self.assertIn("its folders or files", step)
-        self.assertIn("`--brief orders src/orders src/shared README.md`", step)
         self.assertIn("as an area of their own that names those files", step)
-        self.assertIn('Take it back with `--unignore "<path>"`', step)
+        self.assertIn("Take it back with `--unignore '<path>'`", step)
 
     def test_what_differs_between_systems_is_asked(self):
         step = self.step(3)
@@ -334,7 +384,7 @@ class PortSkillTest(unittest.TestCase):
         self.assertIn("entries withdrawn", step)
         self.assertIn(
             "When a withdrawn entry was covered, ask whether the new app keeps that behaviour. "
-            "When it does not, commit `port` first, as above, then take it to `/multipla:feature` as a change.", step,
+            "When it does not, commit `port`, then take it to `/multipla:feature` as a change.", step,
         )
 
     def test_the_user_sees_the_decision_a_study_takes_away(self):
@@ -455,6 +505,9 @@ class OtherSkillsTest(unittest.TestCase):
         text = read("skills", "status", "SKILL.md")
         self.assertIn('"${CLAUDE_PLUGIN_ROOT}/scripts/porting.py" .', text)
         self.assertIn("When it says that the port was closed, say nothing about it", text)
+        self.assertIn(
+            "Exit code 0 on a port that is not closed means that only closing it is left: say so.", text,
+        )
         self.assertIn("8. Change nothing.", text)
 
     def test_feature_sends_the_brand_line_of_a_draft_to_every_platform(self):
@@ -464,6 +517,8 @@ class OtherSkillsTest(unittest.TestCase):
             "says `Brand: changed`, and then dispatch every active platform, even when its three lists are all `none`.",
             text,
         )
+        self.assertIn("Without that line, leave out a platform when all three lists would be `none`", text)
+        self.assertNotIn("Without a brand change", text)
 
     def test_init_keeps_what_the_port_put_in_its_notes(self):
         text = read("skills", "init", "SKILL.md")

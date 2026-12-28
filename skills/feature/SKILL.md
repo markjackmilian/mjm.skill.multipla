@@ -153,7 +153,7 @@ Every later commit of the change goes on the same branch. The realignment commit
 git status --short -- . ':!trace'
 ```
 
-When it prints something, the commits of this change would take that work with them. Show it to the user and ask what it is. Work of their own is theirs to commit or to set aside first. What an interrupted change left is finished and committed first, as a change of its own, starting from what the check shows. **What it left uncommitted in `spec/` was never approved**: show the diff and ask for the approval before any agent works on it, and commit it as `spec: <summary>` after the yes. Go on only when the command prints nothing, or when the user says that the work belongs to this change.
+When it prints something, the commits of this change would take that work with them. Show it to the user and ask what it is. Work of their own is theirs to commit or to set aside first. What an interrupted change left is finished and committed first, as a change of its own, starting from what the check shows. **What it left uncommitted in `spec/` was never approved**: show the diff and ask for the approval before any agent works on it, and after the yes put it on its branch, as **Working branch** says, and commit it as `spec: <summary>`. Go on only when the command prints nothing, or when the user says that the work belongs to this change.
 
 List the platforms as **Platforms and languages** says. Then run:
 
@@ -263,7 +263,7 @@ Read: spec/features/<file>, spec/product.md, spec/brand/tokens.json, spec/ui/<sc
 
 Name `spec/ui/<screen>.md` under `Read` for every screen whose references the scenarios or the `Look` lines of the brief name, and leave it out when there is none.
 
-Include the `Brand: changed` line only when this change edited `spec/brand/` or the draft of a port says `Brand: changed`, and then dispatch every active platform, even when its three lists are all `none`. For a brand-only change, leave the feature file out of `Read`. Without a brand change, leave out a platform when all three lists would be `none` for it and it has no `Look` line.
+Include the `Brand: changed` line only when this change edited `spec/brand/` or the draft of a port says `Brand: changed`, and then dispatch every active platform, even when its three lists are all `none`. For a brand-only change, leave the feature file out of `Read`. Without that line, leave out a platform when all three lists would be `none` for it and it has no `Look` line.
 
 When the change restricts an existing scenario to some platforms with a `Platforms:` line, put its ID under `Removed` in the brief of every platform it no longer applies to, so that agent deletes its test.
 

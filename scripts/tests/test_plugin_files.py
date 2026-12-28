@@ -407,7 +407,8 @@ class SkillsTest(unittest.TestCase):
         self.assertIn("Go on only when", passage)
         self.assertIn(
             "**What it left uncommitted in `spec/` was never approved**: show the diff and ask for the approval "
-            "before any agent works on it, and commit it as `spec: <summary>` after the yes.", passage,
+            "before any agent works on it, and after the yes put it on its branch, as **Working branch** says, "
+            "and commit it as `spec: <summary>`.", passage,
         )
 
     def test_feature_and_fix_record_what_the_agents_checked(self):
