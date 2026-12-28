@@ -167,9 +167,12 @@ class AgentsTest(unittest.TestCase):
             text = self.agent(name)
             cycle = text[text.index("## Work cycle"):text.index("## Tests")]
             self.assertIn(
-                "Delete only a test named in `Removed`. When your change makes the test of another "
-                "scenario look for something that is no longer there, update how the test finds it "
-                "and keep what it checks.", cycle, name)
+                "Delete only a test named in `Removed`. When your change removes something the test of "
+                "another scenario looks for, keep in the app every identifier the spec names, on the "
+                "element that takes its place, and leave that test alone. Update how a test finds "
+                "something only where the spec does not name it, and keep what it checks. When that "
+                "scenario can no longer hold, record a spec question and leave its test in place.",
+                cycle, name)
 
     def test_the_status_bar_no_capture_shows_must_be_readable(self):
         for name in self.REPORT_HEADINGS:

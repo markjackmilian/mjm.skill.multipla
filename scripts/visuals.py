@@ -12,8 +12,9 @@ a picture of another app: a reviewer lists the differences and the user decides.
     visuals.py [repo] --supersede <ref>...             the look of these is about to change
 
 It exits with 0 when every reference is approved on every platform it applies to, or
-when there is none, 1 when one is not, 2 when the references cannot be read or a name
-does not exist. With --note alone it exits with 0 once the notes are recorded.
+when there is none, 1 when one is not, 2 when the references cannot be read, a name does
+not exist or there is no capture to note. With --note alone it exits with 0 once the
+notes are recorded.
 """
 from __future__ import annotations
 
@@ -411,20 +412,24 @@ def approve(repo: Path, state: State, pairs: Iterable[Tuple[str, str]]) -> List[
     return refused
 
 
-def note(repo: Path, state: State, key: str, name: str, text: str) -> None:
-    """Keep a difference for the review page, for as long as the capture stays the same."""
-    platform, reference = find(state, key, name, "--note")
-    capture = capture_of(repo, platform, name)
-    if not platform.captures or not capture.is_file():
-        raise VisualError("--note: there is no capture of %s on %s" % (name, key))
-    digest = hashlib.sha256(capture.read_bytes()).hexdigest()[:16]
+def note(repo: Path, state: State, differences: Iterable[Iterable[str]]) -> None:
+    """Keep differences for the review page, each for as long as its capture stays the same.
+
+    Nothing is written when one of them cannot be recorded.
+    """
     notes = read_notes(repo)
-    kept = notes.setdefault(name, {}).get(key, {})
-    if kept.get("capture") != digest:
-        kept = {"capture": digest, "notes": []}
-    if text not in kept["notes"]:
-        kept["notes"].append(text)
-    notes[name][key] = kept
+    for key, name, text in differences:
+        platform, _ = find(state, key, name, "--note")
+        capture = capture_of(repo, platform, name)
+        if not platform.captures or not capture.is_file():
+            raise VisualError("--note: there is no capture of %s on %s" % (name, key))
+        digest = hashlib.sha256(capture.read_bytes()).hexdigest()[:16]
+        kept = notes.setdefault(name, {}).get(key, {})
+        if kept.get("capture") != digest:
+            kept = {"capture": digest, "notes": []}
+        if text not in kept["notes"]:
+            kept["notes"].append(text)
+        notes[name][key] = kept
     write_json(repo, NOTES, notes)
     keep_out_of_git(repo)
 
@@ -637,8 +642,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         state = build_state(repo)
         if args.supersede:
             supersede(repo, state, args.supersede)
-        for key, name, text in args.note:
-            note(repo, state, key, name, text)
+        if args.note:
+            note(repo, state, args.note)
         if args.approve:
             pairs = [(names[0], name) for names in args.approve for name in names[1:]]
             refused = approve(repo, state, pairs)

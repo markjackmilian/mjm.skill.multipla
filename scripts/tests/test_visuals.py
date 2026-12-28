@@ -413,6 +413,29 @@ class KeptNotesTest(VisualsTest):
             self.assertEqual(code, 2, (key, name))
         self.assertFalse((self.repo / v.NOTES).exists())
 
+    def test_one_note_that_cannot_be_recorded_keeps_every_note_out(self):
+        self.with_references()
+        self.capture("ios")
+        good = ["--note", "ios", "cart.full.light", "the title is bold"]
+        for key, name in [("ios", "cart.empty.light"), ("android", "cart.full.light")]:
+            code, _ = self.run_script(*good, "--note", key, name, "the icon is larger")
+            self.assertEqual(code, 2, (key, name))
+            self.assertFalse((self.repo / v.NOTES).exists(), (key, name))
+
+    def test_several_notes_are_recorded_in_one_call(self):
+        self.with_references()
+        self.capture("ios")
+        self.capture("android")
+        code, _ = self.run_script(
+            "--note", "ios", "cart.full.light", "the title is bold",
+            "--note", "ios", "cart.full.light", "the icon is larger",
+            "--note", "android", "cart.full.light", "the title is thin",
+        )
+        self.assertEqual(code, 0, self.err)
+        kept = v.read_notes(self.repo)["cart.full.light"]
+        self.assertEqual(kept["ios"]["notes"], ["the title is bold", "the icon is larger"])
+        self.assertEqual(kept["android"]["notes"], ["the title is thin"])
+
     def test_a_note_beside_another_action_keeps_the_code_of_the_look(self):
         self.with_references()
         self.capture("ios")
