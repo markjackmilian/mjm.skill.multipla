@@ -15,6 +15,19 @@ It is a Claude Code plugin that covers the whole life of the product: it creates
 
 The plugin needs nothing else installed. The toolchains depend on the platforms you choose: see [Requirements](#requirements).
 
+### Update
+
+From a terminal, first refresh the marketplace, then the plugin:
+
+```bash
+claude plugin marketplace update markjackmilian
+claude plugin update multipla@markjackmilian
+```
+
+Both are needed: without the first, the second answers that you already have the latest version. Then start a new session, or run `/reload-plugins` in the one you have open. `claude plugin list` shows the version you have.
+
+To have updates arrive by themselves, type `/plugin`, open the Marketplaces tab, choose `markjackmilian` and turn on auto-update. It is off by default.
+
 ## Quick start
 
 Start Claude Code in an empty folder and say what you want to build:
