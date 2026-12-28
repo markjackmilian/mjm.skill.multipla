@@ -60,6 +60,20 @@ class PlatformTemplatesTest(unittest.TestCase):
                     self.assertNotIn("../%s/" % other, text, key)
 
 
+    def test_a_run_leaves_only_its_own_captures(self):
+        for key in s.PLATFORM_FIELDS:
+            root = s.TEMPLATES / key
+            script = (root / "run-tests.sh").read_text(encoding="utf-8")
+            cleaning = next(line for line in script.splitlines() if line.startswith("rm -rf"))
+            self.assertIn("build/captures", cleaning, key)
+            self.assertIn("mkdir -p build/captures", script, key)
+            helpers = [path for path in root.rglob("Capture.*") if path.is_file()]
+            self.assertEqual(len(helpers), 1, key)
+            conventions = (root / "CLAUDE.md").read_text(encoding="utf-8")
+            self.assertIn(helpers[0].name, conventions, key)
+            self.assertIn("`build/captures/`", conventions, key)
+
+
 class PlaceholdersTest(unittest.TestCase):
     def test_templates_use_only_known_placeholders(self):
         for path in sorted(s.TEMPLATES.rglob("*")):

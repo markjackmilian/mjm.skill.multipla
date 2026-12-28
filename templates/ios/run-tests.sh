@@ -1,13 +1,15 @@
 #!/bin/bash
-# Runs the iOS UI tests and leaves the outcomes in build/test-results.json.
+# Runs the iOS UI tests and leaves the outcomes in build/test-results.json and the
+# captures of the visual references in build/captures/.
 set -uo pipefail
 cd "$(dirname "$0")" || exit 2
-mkdir -p build
-rm -rf build/Test.xcresult build/test-results.json build/xcodebuild.log
+rm -rf build/Test.xcresult build/test-results.json build/xcodebuild.log build/captures
+mkdir -p build/captures
 
 xcodegen generate --quiet || exit 2
 
-xcodebuild test \
+# xcodebuild gives a TEST_RUNNER_ variable to the tests without its prefix.
+TEST_RUNNER_CAPTURES_DIR="$PWD/build/captures" xcodebuild test \
   -project "__APP_TARGET__.xcodeproj" \
   -scheme "__APP_TARGET__" \
   -destination "platform=iOS Simulator,name=__IOS_SIMULATOR__" \

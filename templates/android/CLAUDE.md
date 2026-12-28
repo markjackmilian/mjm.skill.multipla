@@ -15,6 +15,10 @@ is built.
   `sc002_addItem`, annotated with `@Test`.
 - Every identifier written in backticks in the spec is a `Modifier.testTag`.
 - Every test starts from an app with no data.
+- A scenario with a `Reference:` line saves a picture with
+  `capture("<reference>", scenario)` from `Capture.kt`, and launches the activity
+  inside `inMode(dark = false)` or `inMode(dark = true)`. `./run-tests.sh` leaves
+  the pictures in `build/captures/`.
 - Do not read the folder of any other platform.
 
 Add project-specific decisions below this line.

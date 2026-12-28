@@ -1,12 +1,14 @@
 #!/bin/bash
 # Runs the Android UI tests on an emulator. JUnit XML results end up in
-# app/build/outputs/androidTest-results/.
+# app/build/outputs/androidTest-results/, the captures of the visual references in
+# build/captures/.
 set -uo pipefail
 cd "$(dirname "$0")" || exit 2
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 ADB="$ANDROID_HOME/platform-tools/adb"
-mkdir -p build
-rm -rf app/build/outputs/androidTest-results build/gradle-test.log
+CAPTURED=app/build/outputs/connected_android_test_additional_output
+rm -rf app/build/outputs/androidTest-results build/gradle-test.log "$CAPTURED" build/captures
+mkdir -p build/captures
 
 # An emulator that is listed in any state is running or still starting.
 EMULATOR_PID=""
@@ -49,6 +51,11 @@ export ANDROID_SERIAL="$SERIAL"
 
 ./gradlew connectedDebugAndroidTest > build/gradle-test.log 2>&1
 STATUS=$?
+
+# Gradle copies them from the emulator into a folder named after it.
+if [ -d "$CAPTURED" ]; then
+  find "$CAPTURED" -name '*.png' -exec cp {} build/captures/ \;
+fi
 
 tail -n 40 build/gradle-test.log
 exit $STATUS
