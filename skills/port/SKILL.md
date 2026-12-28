@@ -191,13 +191,13 @@ When it has closed:
 
 2. Complete the brand with what the old app has, in the form `/multipla:feature` gives for `spec/brand/tokens.json`: more named colors, text sizes and weights, spacing, corners. Copy into `spec/brand/assets/` the icons, images and fonts the user may reuse: copying them, here and for what a study finds later, is the only time you touch files of the old app, by the paths the entries cite. Do all of it now: a token that changes later makes every approved look lapse.
 3. Give the pictures of one system the key of its platform, and correct `port/references/index.md`: `Platforms` names the platforms that follow the reference. A platform of a kind the old app never ran on follows none: it takes the brand and arranges its screens its own way. **Leave the pictures in `port/references/`**: each one enters the spec with its feature. A reference nobody has built yet would keep every feature open.
-4. Link the brand entries to what holds them now. The name of a token is its path in the file, and nothing but a token or an asset covers a brand entry:
+4. When a platform the old app never ran on was chosen, ask what it does for each entry that differs from one system to another, and add the answer to the reason of its decision, with `--decide` on the single entry.
+5. Link the brand entries to what holds them now. The name of a token is its path in the file, and nothing but a token or an asset covers a brand entry:
 
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/porting.py" . --cover P-003 colors.primary --cover P-004 spec/brand/assets/logo.png
    ```
 
-5. When a platform the old app never ran on was chosen, ask what it does for each entry that differs from one system to another, and add the answer to the reason of its decision, with `--decide` on the single entry.
 6. Show the user the tokens and the assets, and after their yes:
 
    ```bash
@@ -209,7 +209,7 @@ When it has closed:
 
 Take the features in their order. A feature whose entries are all dropped needs nothing. The entries of the feature `app` that are not brand are studied with the first feature, as an area of their own, and go into the draft of the first feature that needs them. Look at them with `--show app` before each draft. What is left after the last feature gets a draft of its own.
 
-**Study it.** Run `--brief <feature>` and start one `multipla:reader` with the brief of step 2, `Task: study` in place of `Task: inventory`, and `Start from` and `Write` with the name of the feature. When references of this feature are `reconstructed`, add the line `Describe: <their screens>`. Join what it wrote. Tell the user what changed: entries **to decide again**, new ones without a decision, entries withdrawn, and corrections to something they had decided on. Ask what each needs, then write the decisions. When a withdrawn entry was covered, ask whether the new app keeps that behaviour. When it does not, commit `port` first, as above, then take it to `/multipla:feature` as a change.
+**Study it.** Run `--brief <feature>` and start one `multipla:reader` with the brief of step 2, `Task: study` in place of `Task: inventory`, and `Start from` and `Write` with the name of the feature. When references of this feature are `reconstructed`, add the line `Describe: <their screens>`. Join what it wrote. Tell the user what changed: entries **to decide again**, new ones without a decision, entries withdrawn, and corrections to something they had decided on. Show the user the decision it had, which the script prints. Ask what each needs, then write the decisions. When a withdrawn entry was covered, ask whether the new app keeps that behaviour. When it does not, commit `port` first, as above, then take it to `/multipla:feature` as a change.
 
 **A brand value the study found**, such as a color nobody had seen, goes in the draft: `Brand: changed` below the title, then one line per value, as `colors.badge: #C62828 in light, #FF8A80 in dark`, or per file to copy, with its path in `port/references/assets/`, where you put it. Ask for the right to reuse a file before you copy it, as in step 4. `/multipla:feature` writes it in `spec/brand/`. Tell the user that the looks approved so far are reviewed again.
 

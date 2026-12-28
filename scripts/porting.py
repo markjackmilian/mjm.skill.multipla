@@ -47,7 +47,8 @@ SOURCE = PORT + "/.source"
 SEAL = PORT + "/.seal.json"
 BRIEFS = PORT + "/.brief"
 INVENTORY = PORT + "/inventory"
-IGNORED_BY_GIT = ".source\n.seal.json\n.brief/\ninventory/\n"
+# The third is the name write_json gives the map until it is whole.
+IGNORED_BY_GIT = ".source\n.seal.json\n.map.json.*.tmp\n.brief/\ninventory/\n"
 
 KINDS = ("screen", "navigation", "rule", "data", "text", "brand", "device", "accessibility")
 KEEP, CHANGE, DROP = "keep", "change", "drop"
@@ -320,9 +321,10 @@ def brief(repo: Path, port: dict, name: str, words: List[str]) -> List[str]:
         raise PortError("--brief: the name must be lowercase letters, digits and hyphens: %r" % name)
     old = needed(repo)
     files = files_at(old_app.files_of(old), words, old)
+    # Without the withdrawn ones: a reader that finds such a thing writes it as new, and it is asked again.
     entries = [
         {key: entry.get(key) for key in ("id",) + READ}
-        for entry in port["entries"] if entry["feature"] == name
+        for entry in port["entries"] if entry["feature"] == name and not is_withdrawn(entry)
     ]
     path = "%s/%s.json" % (BRIEFS, name)
     write_json(repo / path, {"files": files, "entries": entries})
@@ -431,6 +433,82 @@ def is_withdrawn(entry: dict) -> bool:
     return entry.get("decision") == DROP and str(entry.get("reason") or "").startswith(WITHDRAWN_REASON)
 
 
+def described(entry: dict) -> str:
+    """What was decided, with its reason when there is one: drop: old."""
+    return entry["decision"] + (": %s" % entry["reason"] if entry.get("reason") else "")
+
+
+def as_it_was(entry: dict, covering: bool = False) -> str:
+    """An entry about to change, with what it loses: P-001 (was keep; was covered by SC-001)."""
+    had = []
+    if entry.get("decision") is not None:
+        had.append("was %s" % described(entry))
+    if covering and entry.get("covered_by"):
+        had.append("was covered by %s" % ", ".join(entry["covered_by"]))
+    return entry["id"] + (" (%s)" % "; ".join(had) if had else "")
+
+
+def reading_of(entry: dict) -> dict:
+    return {name: entry.get(name) for name in READ}
+
+
+@dataclass
+class Joined:
+    """What a join did to the entries, by ID."""
+
+    added: List[str] = field(default_factory=list)
+    corrected: List[str] = field(default_factory=list)
+    uncovered: List[str] = field(default_factory=list)
+    reopened: List[str] = field(default_factory=list)
+    withdrawn: List[str] = field(default_factory=list)
+
+    def lines(self) -> List[str]:
+        return [
+            "%s: %s" % (label, ", ".join(ids) or "none")
+            for label, ids in (("added", self.added), ("corrected", self.corrected),
+                               ("to cover again", self.uncovered), ("to decide again", self.reopened),
+                               ("withdrawn", self.withdrawn))
+        ]
+
+
+def withdraw(entry: dict, why: str, joined: Joined) -> None:
+    joined.withdrawn.append(as_it_was(entry, covering=True))
+    # What covered it now stands for nothing the old app does: its scenarios show as named by no entry.
+    entry.update(decision=DROP, reason="%s%s" % (WITHDRAWN_REASON, why), covered_by=[])
+
+
+def add(port: dict, reading: dict, joined: Joined) -> None:
+    if any(not is_withdrawn(entry) and reading_of(entry) == reading for entry in port["entries"]):
+        return  # An interrupted join took it in already.
+    number = max([int(entry["id"][2:]) for entry in port["entries"]] or [0]) + 1
+    entry = dict({"id": "P-%03d" % number}, **reading)
+    entry.update(decision=None, reason=None, covered_by=[])
+    port["entries"].append(entry)
+    joined.added.append(entry["id"])
+
+
+def correct(entry: dict, reading: dict, joined: Joined) -> None:
+    """Write a new reading on an entry, which reopens a decision that no longer answers it."""
+    returns = is_withdrawn(entry)
+    if reading_of(entry) == reading and not returns:
+        return
+    asks = reading["doubt"] is not None and reading["doubt"] != entry.get("doubt")
+    leaves = reading["out_of_scope"] is not None and not entry.get("out_of_scope")
+    # What was out of scope could only be dropped: that was no choice of the user's.
+    enters = reading["out_of_scope"] is None and bool(entry.get("out_of_scope"))
+    if entry.get("decision") is not None and (
+        returns or enters or (entry["decision"] != DROP and (asks or leaves))
+    ):
+        joined.reopened.append(as_it_was(entry))
+        entry.update(decision=None, reason=None)
+    # What covered the entry covered what it said before. New lines alone change nothing.
+    if entry.get("covered_by") and any(entry.get(name) != reading[name] for name in READ if name != "evidence"):
+        entry["covered_by"] = []
+        joined.uncovered.append(entry["id"])
+    entry.update(reading)
+    joined.corrected.append(entry["id"])
+
+
 def join(repo: Path, port: dict) -> List[str]:
     """Take what the readers wrote into the map. All of it, or nothing."""
     old = needed(repo)
@@ -451,57 +529,22 @@ def join(repo: Path, port: dict) -> List[str]:
             problems += problems_of_repeats(content, name, seen)
     if problems:
         raise PortError("nothing was joined:\n- %s" % "\n- ".join(problems))
-    added, corrected, uncovered, reopened, withdrawn = [], [], [], [], []
+    joined = Joined()
     for content in contents:
         for line in content["ignored"]:
             if line["path"] not in [known["path"] for known in port["ignored"]]:
                 port["ignored"].append({"path": line["path"], "reason": line["reason"]})
         for raw in content["entries"]:
             if raw.get("withdrawn") is not None:
-                entry = by_id[raw["id"]]
-                # What covered it now stands for nothing the old app does: its scenarios show as named by no entry.
-                was = entry.get("covered_by")
-                entry.update(decision=DROP, reason="%s%s" % (WITHDRAWN_REASON, raw["withdrawn"]), covered_by=[])
-                withdrawn.append(entry["id"] + (" (was covered by %s)" % ", ".join(was) if was else ""))
-                continue
-            reading = {name: raw.get(name) for name in READ}
-            if raw.get("id") is None:
-                if any(
-                    not is_withdrawn(entry) and {name: entry.get(name) for name in READ} == reading
-                    for entry in port["entries"]
-                ):
-                    continue  # An interrupted join took it in already.
-                number = max([int(known[2:]) for known in by_id] or [0]) + 1
-                entry = dict({"id": "P-%03d" % number}, **reading)
-                entry.update(decision=None, reason=None, covered_by=[])
-                port["entries"].append(entry)
-                by_id[entry["id"]] = entry
-                added.append(entry["id"])
-                continue
-            entry = by_id[raw["id"]]
-            if {name: entry.get(name) for name in READ} == reading:
-                continue
-            asks = reading["doubt"] is not None and reading["doubt"] != entry.get("doubt")
-            leaves = reading["out_of_scope"] is not None and not entry.get("out_of_scope")
-            if entry.get("decision") in (KEEP, CHANGE) and (asks or leaves):
-                entry.update(decision=None, reason=None)
-                reopened.append(entry["id"])
-            # What covered the entry covered what it said before. New lines alone change nothing.
-            if entry.get("covered_by") and any(
-                entry.get(name) != reading[name] for name in READ if name != "evidence"
-            ):
-                entry["covered_by"] = []
-                uncovered.append(entry["id"])
-            entry.update(reading)
-            corrected.append(entry["id"])
+                withdraw(by_id[raw["id"]], raw["withdrawn"], joined)
+            elif raw.get("id") is None:
+                add(port, reading_of(raw), joined)
+            else:
+                correct(by_id[raw["id"]], reading_of(raw), joined)
     save_map(repo, port)
     for path in paths:
         path.unlink()
-    return [
-        "%s: %s" % (label, ", ".join(ids) or "none")
-        for label, ids in (("added", added), ("corrected", corrected), ("to cover again", uncovered),
-                           ("to decide again", reopened), ("withdrawn", withdrawn))
-    ]
+    return joined.lines()
 
 
 def select(port: dict, target: str, option: str) -> List[dict]:
@@ -542,15 +585,11 @@ def features_of(port: dict) -> List[str]:
     return ordered + [name for name in present if name not in ordered]
 
 
-def described(entry: dict) -> str:
-    """What was decided, with its reason when there is one: drop: old."""
-    return entry["decision"] + (": %s" % entry["reason"] if entry.get("reason") else "")
-
-
 def decide(repo: Path, port: dict, words: List[str], reason: Optional[str]) -> List[str]:
     """Write what the user decided on a feature or on single entries.
 
-    A feature leaves what was decided before as it is. A single entry is always written.
+    A feature leaves what was decided before as it is. A single entry is always written. What
+    covered an entry answered the decision it had, so a new one, or a new reason, uncovers it.
     """
     decision, targets = words[0], words[1:]
     if decision not in DECISIONS or not targets:
@@ -558,7 +597,7 @@ def decide(repo: Path, port: dict, words: List[str], reason: Optional[str]) -> L
     reason = (reason or "").strip() or None
     if decision in (CHANGE, DROP) and reason is None:
         raise PortError("--decide %s needs a --reason" % decision)
-    written, left, replaced, kept = [], [], [], []
+    written, left, replaced, uncovered, kept = [], [], [], [], []
     for target in targets:
         single = bool(ID.fullmatch(target))
         for entry in select(port, target, "--decide"):
@@ -577,14 +616,22 @@ def decide(repo: Path, port: dict, words: List[str], reason: Optional[str]) -> L
             if decision != DROP and stays_open and not single:
                 left.append(entry["id"])
                 continue
-            if entry.get("decision") is not None and (entry["decision"], entry.get("reason")) != (decision, reason):
-                replaced.append("%s (was %s)" % (entry["id"], described(entry)))
+            if (entry.get("decision"), entry.get("reason")) != (decision, reason):
+                # A dropped entry has nothing to cover again, so what covered it is named here.
+                before = as_it_was(entry, covering=decision == DROP)
+                if before != entry["id"]:
+                    replaced.append(before)
+                if entry.get("covered_by") and decision != DROP:
+                    uncovered.append(entry["id"])
+                entry["covered_by"] = []
             entry.update(decision=decision, reason=reason)
             written.append(entry["id"])
     save_map(repo, port)
     lines = ["%s: %s" % (decision, ", ".join(written) or "none")]
     if replaced:
         lines.append("replaced: %s" % ", ".join(replaced))
+    if uncovered:
+        lines.append("to cover again: %s" % ", ".join(uncovered))
     if kept:
         lines.append("already decided, left as they are: %s" % ", ".join(kept))
     if left:
@@ -753,7 +800,7 @@ class State:
     unknown_changes: bool = False
     # git does not follow the old app, so a later change cannot be seen.
     unfollowed: bool = False
-    # What the folder of the old app lacks: "is empty" or "does not hold <files>".
+    # What is wrong with the folder of the old app: it "is empty", or "holds no file the entries cite".
     missing: Optional[str] = None
     unnamed: List[str] = field(default_factory=list)
     aligned: bool = False
@@ -769,7 +816,7 @@ class State:
         if self.unread is None:
             reasons.append("the old app is not on this machine")
         if self.missing:
-            reasons.append("the folder of the old app is incomplete")
+            reasons.append("the folder of the old app %s" % self.missing)
         if self.unknown_changes:
             reasons.append("git cannot compare the old app with its commit")
         if self.changed:
@@ -806,7 +853,6 @@ def build_state(repo: Path, port: dict) -> State:
     if app is not None:
         named = {name for entry in port["entries"] for name in entry.get("covered_by", [])}
         state.unnamed = [name for name in app.scenarios if name not in named]
-    if app is not None:
         state.aligned, state.approved = app.aligned, app.approved
     old = where_is(repo)
     if old is not None:
@@ -817,11 +863,10 @@ def build_state(repo: Path, port: dict) -> State:
 def read_old_app(state: State, port: dict, old: Path) -> None:
     """What the old app holds against the entries: its files, its changes, and the places cited."""
     # A withdrawn entry cites nothing that the old app still has to account for.
-    cited_by = [
-        parts for entry in port["entries"] if not is_withdrawn(entry)
+    cited = {
+        parts[0] for entry in port["entries"] if not is_withdrawn(entry)
         for parts in map(old_app.parts_of, entry["evidence"]) if parts
-    ]
-    cited = {parts[0] for parts in cited_by}
+    }
     files = old_app.files_of(old)
     patterns = [(line["path"], matcher(line["path"])) for line in port["ignored"]]
     state.excluded = {path: sum(1 for file in files if pattern.fullmatch(file)) for path, pattern in patterns}
@@ -992,25 +1037,25 @@ def main(argv: Optional[List[str]] = None) -> int:
         "repo", nargs="?", default=".", help="app repository (default: current directory)"
     )
     only = parser.add_mutually_exclusive_group()
-    only.add_argument("--source", metavar="FOLDER", help="where the old app is on this machine")
-    only.add_argument("--pin", action="store_true", help="the old app was read as it is now")
-    only.add_argument("--brief", nargs="+", metavar="NAME", help="write what a reader starts from")
-    only.add_argument("--untouched", action="store_true", help="is the old app as at the brief")
-    only.add_argument("--join", action="store_true", help="take in what the readers wrote")
-    only.add_argument("--unignore", nargs="+", metavar="PATTERN", help="read again what was left out")
-    only.add_argument("--show", nargs="+", metavar="ENTRY", help="print entries in full")
-    only.add_argument("--decide", nargs="+", metavar="DECISION", help="write what the user decided")
-    only.add_argument("--order", nargs="+", metavar="FEATURE", help="the order of the features")
-    only.add_argument(
-        "--cover", nargs="+", action="append", default=[], metavar="ENTRY",
-        help="what covers an entry now, in place of what covered it before",
-    )
-    only.add_argument("--close", action="store_true", help="the port is complete")
+    options = [
+        only.add_argument("--source", metavar="FOLDER", help="where the old app is on this machine"),
+        only.add_argument("--pin", action="store_true", help="the old app was read as it is now"),
+        only.add_argument("--brief", nargs="+", metavar="NAME", help="write what a reader starts from"),
+        only.add_argument("--untouched", action="store_true", help="is the old app as at the brief"),
+        only.add_argument("--join", action="store_true", help="take in what the readers wrote"),
+        only.add_argument("--unignore", nargs="+", metavar="PATTERN", help="read again what was left out"),
+        only.add_argument("--show", nargs="+", metavar="ENTRY", help="print entries in full"),
+        only.add_argument("--decide", nargs="+", metavar="DECISION", help="write what the user decided"),
+        only.add_argument("--order", nargs="+", metavar="FEATURE", help="the order of the features"),
+        only.add_argument(
+            "--cover", nargs="+", action="append", default=[], metavar="ENTRY",
+            help="what covers an entry now, in place of what covered it before",
+        ),
+        only.add_argument("--close", action="store_true", help="the port is complete"),
+    ]
     parser.add_argument("--reason", help="why, for --decide")
     args = parser.parse_args(argv)
     repo = Path(args.repo).resolve()
-    acts = (args.source is not None or args.pin or args.brief or args.join or args.unignore or args.show
-            or args.decide or args.order or args.cover or args.close)
     try:
         if args.reason is not None and args.decide is None:
             raise PortError("--reason goes with --decide")
@@ -1018,7 +1063,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             changed = touched(repo, needed(repo))
             print("changed: %s" % shown(changed) if changed else "the old app is as it was")
             return 1 if changed else 0
-        if acts:
+        if any(getattr(args, option.dest) != option.default for option in options):
             print("\n".join(act(repo, args)))
             return 0
         port = load_map(repo)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import fnmatch
 import io
 import json
 import os
@@ -175,7 +176,17 @@ class SourceTest(PortCase):
         self.assertEqual(p.old_app.seal_of(self.old), before)
         self.assertEqual((self.repo / p.SOURCE).read_text("utf-8").strip(), str(self.old))
         ignored = (self.repo / "port/.gitignore").read_text("utf-8").split()
-        self.assertEqual(ignored, [".source", ".seal.json", ".brief/", "inventory/"])
+        self.assertEqual(ignored, [".source", ".seal.json", ".map.json.*.tmp", ".brief/", "inventory/"])
+
+    def test_a_map_half_written_stays_out_of_git(self):
+        """The name write_json uses until the map is whole, against the pattern git ignores."""
+        self.done("--source", str(self.old))
+        names = []
+        replace = os.replace
+        with mock.patch.object(p.os, "replace", side_effect=lambda a, b: (names.append(Path(a).name), replace(a, b))):
+            self.done("--pin")
+        ignored = (self.repo / "port/.gitignore").read_text("utf-8").split()
+        self.assertEqual([[n for n in ignored if fnmatch.fnmatch(name, n)] for name in names], [[".map.json.*.tmp"]])
 
     def test_the_two_folders_are_apart(self):
         inside = self.old / "new"
@@ -285,7 +296,7 @@ class JoinTest(PortCase):
         content["entries"][0].update(decision="keep", covered_by=["SC-002", "cart.full.light"])
         self.write(self.repo, p.MAP, content)
         out = self.join({"id": "P-001", "withdrawn": "gone"}, {"id": "P-002", "withdrawn": "gone"})
-        self.assertIn("withdrawn: P-001 (was covered by SC-002, cart.full.light), P-002\n", out)
+        self.assertIn("withdrawn: P-001 (was keep; was covered by SC-002, cart.full.light), P-002\n", out)
         self.assertEqual(self.entries()["P-001"]["covered_by"], [])
 
     def test_a_reason_goes_with_a_decision_only(self):
@@ -323,7 +334,9 @@ class JoinTest(PortCase):
     def test_a_new_doubt_reopens_a_decision(self):
         self.join(entry())
         self.decided("P-001", "keep")
-        self.assertIn("to decide again: P-001", self.join(entry(id="P-001", doubt="Twice or once?")))
+        self.assertIn(
+            "to decide again: P-001 (was keep)\n", self.join(entry(id="P-001", doubt="Twice or once?")),
+        )
         self.assertIsNone(self.entries()["P-001"]["decision"])
         self.decided("P-001", "keep", "Twice")
         self.assertIn("to decide again: none", self.join(entry(id="P-001", doubt="Twice or once?", what="New")))
@@ -430,6 +443,62 @@ class JoinTest(PortCase):
         self.join({"id": "P-001", "withdrawn": "it is only in a comment"})
         self.assertIn("added: P-002", self.join(entry()))
         self.assertEqual(self.entries()["P-002"]["decision"], None)
+
+    def test_a_withdrawn_entry_is_not_in_a_brief(self):
+        """A reader that finds the thing after all then writes it as new, and it is asked again."""
+        self.join(entry(), entry(what="Another"))
+        self.done("--decide", "drop", "P-002", "--reason", "nobody uses it")
+        self.join({"id": "P-001", "withdrawn": "it is only in a comment"})
+        self.assertIn("1 entries", self.done("--brief", "cart"))
+        brief = json.loads((self.repo / "port/.brief/cart.json").read_text("utf-8"))
+        self.assertEqual([e["id"] for e in brief["entries"]], ["P-002"])
+
+    def test_a_withdrawn_entry_that_is_corrected_is_decided_again(self):
+        for corrected in (entry(id="P-001"), entry(id="P-001", what="Better words"),
+                          entry(id="P-001", evidence=["lib/cart.x:3"])):
+            with self.subTest(corrected=corrected):
+                self.join(entry(), name="first")
+                self.join({"id": "P-001", "withdrawn": "it is only in a comment"})
+                out = self.join(corrected)
+                self.assertIn(
+                    "corrected: P-001\nto cover again: none\n"
+                    "to decide again: P-001 (was drop: not in the old app: it is only in a comment)\n", out,
+                )
+                back = self.entries()["P-001"]
+                self.assertEqual((back["decision"], back["reason"]), (None, None))
+                self.assertEqual(back["what"], corrected["what"])
+
+    def test_what_is_no_longer_out_of_scope_is_decided_again(self):
+        self.join(entry(out_of_scope="backend"), entry(what="Another", out_of_scope="backend"),
+                  entry(what="A third", out_of_scope="backend"))
+        self.done("--decide", "drop", "P-001", "--reason", "no server")
+        self.done("--decide", "drop", "P-003", "--reason", "no server")
+        out = self.join(entry(id="P-001"), entry(id="P-002", what="Another"),
+                        entry(id="P-003", what="A third", out_of_scope="languages"))
+        self.assertIn("to decide again: P-001 (was drop: no server)\n", out)
+        self.assertEqual([e["decision"] for e in self.map()["entries"]], [None, None, "drop"])
+
+    def test_a_drop_of_the_user_survives_a_correction(self):
+        self.join(entry())
+        self.done("--decide", "drop", "P-001", "--reason", "nobody uses it")
+        self.assertIn("to decide again: none", self.join(entry(id="P-001", what="Better words", doubt="Why?")))
+        self.assertEqual(self.entries()["P-001"]["reason"], "nobody uses it")
+
+    def test_a_join_shows_the_words_of_the_user_it_replaces(self):
+        self.join(entry(), entry(what="Another"), entry(what="A third"), entry(what="A fourth"))
+        for name in ("P-001", "P-002"):
+            self.done("--decide", "change", name, "--reason", "the limit becomes 50")
+        content = self.map()
+        for index in (1, 2):
+            content["entries"][index]["covered_by"] = ["SC-001"]
+        self.write(self.repo, p.MAP, content)
+        out = self.join(entry(id="P-001", doubt="Which limit?"), {"id": "P-002", "withdrawn": "gone"},
+                        {"id": "P-003", "withdrawn": "gone"}, {"id": "P-004", "withdrawn": "gone"})
+        self.assertIn("to decide again: P-001 (was change: the limit becomes 50)\n", out)
+        self.assertIn(
+            "withdrawn: P-002 (was change: the limit becomes 50; was covered by SC-001), "
+            "P-003 (was covered by SC-001), P-004\n", out,
+        )
 
 
 class DecisionTest(PortCase):
@@ -578,6 +647,37 @@ class CoverageTest(PortCase):
         self.create_app(passing=False)
         self.approve()
         self.assertIn("SC-002 is fail on Command line: P-001", self.run_script()[1])
+
+    def test_a_new_decision_uncovers(self):
+        self.cover()
+        out = self.done("--decide", "change", "P-001", "P-002", "--reason", "as a list")
+        self.assertEqual(out, (
+            "change: P-001, P-002\nreplaced: P-001 (was keep), P-002 (was keep)\nto cover again: P-001, P-002\n"
+        ))
+        self.assertEqual([e["covered_by"] for e in self.map()["entries"]], [[], [], ["colors.primary"]])
+        self.assertIn("- cart, no scenario: P-001, P-002", self.run_script()[1])
+
+    def test_a_new_reason_uncovers_and_the_same_one_does_not(self):
+        self.done("--decide", "keep", "P-001", "--reason", "A")
+        self.cover()
+        self.assertNotIn("to cover again", self.done("--decide", "keep", "P-001", "--reason", "A"))
+        self.assertEqual(self.entries()["P-001"]["covered_by"], ["SC-002"])
+        self.assertIn("to cover again: P-001\n", self.done("--decide", "keep", "P-001", "--reason", "B"))
+        self.assertEqual(self.entries()["P-001"]["covered_by"], [])
+
+    def test_a_first_decision_uncovers_too(self):
+        self.decided("P-001", None)
+        self.cover()
+        out = self.done("--decide", "keep", "cart")
+        self.assertIn("to cover again: P-001\n", out)
+        self.assertEqual(self.entries()["P-002"]["covered_by"], ["SC-002", "cart.full.light"])
+
+    def test_a_covered_entry_that_is_dropped_lets_go_and_has_nothing_to_cover(self):
+        self.cover()
+        out = self.done("--decide", "drop", "P-001", "--reason", "old")
+        self.assertEqual(out, "drop: P-001\nreplaced: P-001 (was keep; was covered by SC-002)\n")
+        self.assertEqual(self.entries()["P-001"]["covered_by"], [])
+        self.assertIn("For information: SC-001", self.run_script()[1])
 
     def test_a_dropped_entry_needs_no_coverage(self):
         self.done("--decide", "drop", "P-001", "--reason", "old")
@@ -764,7 +864,7 @@ class OldAppTest(PortCase):
         code, out = self.run_script()
         self.assertEqual(code, 1)
         self.assertIn("## Files of the old app\nNot checked: the folder is empty. Say where the old app is with --source.", out)
-        self.refused("--close", says="still open")
+        self.refused("--close", says="the folder of the old app is empty")
 
     def test_a_folder_holding_none_of_the_cited_files_is_not_the_old_app(self):
         self.started(entry())
@@ -774,7 +874,7 @@ class OldAppTest(PortCase):
         self.assertIn(
             "Not checked: the folder holds no file the entries cite. Say where the old app is with --source.", out,
         )
-        self.refused("--close", says="still open")
+        self.refused("--close", says="the folder of the old app holds no file the entries cite")
 
     def test_a_cited_file_git_lists_as_gone_is_named_once(self):
         self.old_in_git()
@@ -782,7 +882,8 @@ class OldAppTest(PortCase):
         (self.old / "lib/cart.x").unlink()
         out = self.run_script()[1]
         self.assertIn("## Changed in the old app after it was read\n- lib/cart.x: P-001", out)
-        self.assertNotIn("does not hold", out)
+        self.assertIn("## Files of the old app\nNot checked: the folder holds no file the entries cite.", out)
+        self.assertEqual(out.count("lib/cart.x"), 1)
 
     def test_a_file_cited_only_by_a_withdrawn_entry_is_unaccounted_for(self):
         self.write(self.old, "lib/extra.x", "one\n")

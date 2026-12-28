@@ -337,6 +337,20 @@ class PortSkillTest(unittest.TestCase):
             "When it does not, commit `port` first, as above, then take it to `/multipla:feature` as a change.", step,
         )
 
+    def test_the_user_sees_the_decision_a_study_takes_away(self):
+        self.assertIn(
+            "entries withdrawn, and corrections to something they had decided on. "
+            "Show the user the decision it had, which the script prints.", self.step(6),
+        )
+
+    def test_the_brand_is_linked_after_the_last_decision_on_it(self):
+        """A new reason takes away what covers an entry."""
+        step = self.step(5)
+        self.assertEqual(re.findall(r"^(\d)\. (\w+ \w+ \w+)", step, re.M), [
+            ("1", "Create the branch"), ("2", "Complete the brand"), ("3", "Give the pictures"),
+            ("4", "When a platform"), ("5", "Link the brand"), ("6", "Show the user"),
+        ])
+
     def test_a_check_that_could_not_be_made_is_put_to_the_user(self):
         self.assertIn("**The check says that it could not compare the old app.** The port stays open.", self.text)
         self.assertIn("**It says that git does not follow the folder.**", self.step(1))
