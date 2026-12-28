@@ -32,6 +32,7 @@ Decide the contract yourself, from how projects of this kind are laid out, and s
 | `results` | Where `run-tests.sh` leaves the outcomes. With `junit`, a folder: every `.xml` file under it is read. With `xcresult`, the JSON file that `xcrun xcresulttool get test-results tests` writes. |
 | `results_format` | `junit` or `xcresult`. |
 | `logs` | The full output of the build and of the test run, as a list of files. |
+| `captures` | Optional, and left out at init: the folder where `run-tests.sh` leaves one PNG per visual reference. `/multipla:feature` adds it, as `<key>/build/captures` or where this kind of project keeps its output, when a screen gets its first reference. |
 
 Every path is relative to the repository and stays inside the platform's folder. A backslash in `test_name` is written twice in JSON.
 

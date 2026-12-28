@@ -79,7 +79,7 @@ class PacksTest(unittest.TestCase):
             self.assertIn(platform.results_format, p.RESULT_FORMATS, key)
             self.assertIsNotNone(platform.test_func, key)
             self.assertTrue(platform.logs, key)
-            for path in (platform.test_glob, platform.results) + platform.logs:
+            for path in (platform.test_glob, platform.results, platform.captures) + platform.logs:
                 self.assertTrue(path.startswith(key + "/"), "%s: %s" % (key, path))
 
     def test_every_agent_template_and_guide_belongs_to_a_pack(self):
@@ -104,7 +104,7 @@ class PacksTest(unittest.TestCase):
         text = p.CONTRACT_GUIDE.read_text(encoding="utf-8")
         for heading in ("## Settings", "## Toolchain", "## Contract", "## Configuration"):
             self.assertIn("\n%s\n" % heading, text, heading)
-        for field in p.CONTRACT_FIELDS:
+        for field in p.CONTRACT_FIELDS + ("captures",):
             self.assertIn("`%s`" % field, text, field)
 
     def test_the_result_formats_are_the_ones_the_matrix_reads(self):
@@ -142,6 +142,15 @@ class ActivePlatformsTest(unittest.TestCase):
         self.assertEqual(platform.results, "windows/build/results")
         self.assertEqual(platform.results_format, "junit")
         self.assertEqual(platform.logs, ("windows/build/test.log",))
+
+    def test_the_captures_folder_is_optional_and_stays_inside_the_platform(self):
+        self.assertEqual(self.active({"windows": DESKTOP})[0].captures, "")
+        (platform,) = self.active({"windows": custom(captures="windows/build/captures")})
+        self.assertEqual(platform.captures, "windows/build/captures")
+        for wrong in ("build/captures", "windows/../ios/build", "windows/", "", 3, None):
+            self.assert_rejected(
+                {"windows": custom(captures=wrong)}, "platforms.windows.contract.captures"
+            )
 
     def test_packs_and_other_platforms_live_together_in_their_order(self):
         platforms = self.active({"windows": DESKTOP, "ios": IOS})

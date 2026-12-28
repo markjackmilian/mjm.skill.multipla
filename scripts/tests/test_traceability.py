@@ -1007,5 +1007,12 @@ class RealResultsTest(RepoCase):
         self.assertEqual(t.read_results(self.repo, t.PLATFORMS["android"]), {"sc001_appLaunches": t.PASS})
 
 
+class CapturesTest(unittest.TestCase):
+    def test_a_capture_is_what_a_run_writes_and_not_code(self):
+        ios = t.PLATFORMS["ios"]
+        self.assertFalse(t._is_app_or_test_code("ios/build/captures/cart.full.light.png", ios))
+        self.assertTrue(t._is_app_or_test_code("ios/App/Assets.xcassets/cart.png", ios))
+
+
 if __name__ == "__main__":
     unittest.main()

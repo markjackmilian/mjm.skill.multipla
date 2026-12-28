@@ -274,6 +274,8 @@ def _files_in_git(repo: Path, key: str) -> List[str]:
 def _is_app_or_test_code(name: str, platform: Platform) -> bool:
     """Leave out what a run writes, notes such as CLAUDE.md, and hidden files."""
     written = (platform.results,) + platform.logs
+    if platform.captures:
+        written += (platform.captures,)
     if any(name == path or name.startswith(path.rstrip("/") + "/") for path in written):
         return False
     return not name.endswith(".md") and not any(part.startswith(".") for part in name.split("/"))

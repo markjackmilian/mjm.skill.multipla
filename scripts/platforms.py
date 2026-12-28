@@ -80,6 +80,8 @@ class Platform:
     results: str = ""
     results_format: str = ""
     logs: Tuple[str, ...] = ()
+    # Where run-tests.sh leaves one PNG per visual reference; "" when it leaves none.
+    captures: str = ""
     # Test sources use // and /* */ comments, which must not be read as tests.
     c_comments: bool = False
 
@@ -108,6 +110,7 @@ CATALOG: Tuple[Platform, ...] = (
         results="ios/build/test-results.json",
         results_format="xcresult",
         logs=("ios/build/xcodebuild.log",),
+        captures="ios/build/captures",
     ),
     Platform(
         key="android",
@@ -132,6 +135,7 @@ CATALOG: Tuple[Platform, ...] = (
         results="android/app/build/outputs/androidTest-results",
         results_format="junit",
         logs=("android/build/gradle-test.log", "android/build/emulator.log"),
+        captures="android/build/captures",
     ),
 )
 
@@ -205,6 +209,11 @@ def self_described(key: str, settings: dict) -> Platform:
             "%s.tests: in a glob, ** must be a whole folder name, as in %s/tests/**/*.ext: %r"
             % (where, key, contract["tests"])
         )
+    if "captures" in contract and not _inside(key, contract["captures"]):
+        raise RepositoryError(
+            "%s.captures must be a folder inside %s/, relative to the repository: %r"
+            % (where, key, contract["captures"])
+        )
     logs = contract["logs"]
     if not isinstance(logs, list) or not logs or not all(_inside(key, log) for log in logs):
         raise RepositoryError(
@@ -238,6 +247,7 @@ def self_described(key: str, settings: dict) -> Platform:
         results=contract["results"],
         results_format=contract["results_format"],
         logs=tuple(logs),
+        captures=contract.get("captures", ""),
     )
 
 
