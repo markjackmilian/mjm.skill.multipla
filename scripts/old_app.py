@@ -5,6 +5,7 @@ an entry cites exists. git is asked where there is one; everything works without
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import subprocess
@@ -151,16 +152,34 @@ def parts_of(citation: object) -> Optional[Tuple[str, Optional[int], Optional[in
     return path, first, last
 
 
+def present(old: Path, path: str) -> bool:
+    """Whether a file of the old app is there. False for a name the system cannot hold."""
+    try:
+        return (old / path).is_file()
+    except (OSError, ValueError):  # A name too long for the system, or one with a NUL byte.
+        return False
+
+
+def digest_of(path: Path) -> Optional[str]:
+    """The SHA-256 of a file's bytes in hexadecimal, or None when it is not a file."""
+    try:
+        if not path.is_file():
+            return None
+        digest = hashlib.sha256()
+        with open(str(path), "rb") as data:
+            for block in iter(lambda: data.read(65536), b""):
+                digest.update(block)
+    except (OSError, ValueError):
+        return None
+    return digest.hexdigest()
+
+
 def problem_of_citation(old: Path, citation: str) -> Optional[str]:
     parts = parts_of(citation)
     if parts is None:
         return "%r is not a citation: a path, then optionally :line or :first-last" % (citation,)
     path, first, last = parts
-    try:
-        found = (old / path).is_file()
-    except (OSError, ValueError):  # A name too long for the system, or one with a NUL byte.
-        found = False
-    if not found:
+    if not present(old, path):
         return "%s is not a file of the old app" % path
     count = lines_in(old / path)
     if count is None:

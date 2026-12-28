@@ -196,6 +196,17 @@ class OldAppTest(unittest.TestCase):
         self.write("lib/cart.x", "")
         self.assertNotEqual(o.seal_of(self.old), seal)
 
+    def test_a_digest_tells_what_a_file_is_and_nothing_else(self):
+        self.write("lib/cart.x", "one\n")
+        digest = o.digest_of(self.old / "lib/cart.x")
+        self.assertRegex(digest, r"^[0-9a-f]{64}$")
+        self.write("lib/cart.x", "one\n")
+        self.assertEqual(o.digest_of(self.old / "lib/cart.x"), digest)
+        self.write("lib/cart.x", "two\n")
+        self.assertNotEqual(o.digest_of(self.old / "lib/cart.x"), digest)
+        self.assertIsNone(o.digest_of(self.old / "lib/missing.x"))
+        self.assertIsNone(o.digest_of(self.old / "lib"))
+
     def test_lines_are_counted_in_bytes(self):
         self.write("lib/latin.x", b"caf\xe8\nsecond\n")
         self.write("lib/feed.x", b"one\x0ctwo\n")

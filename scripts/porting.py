@@ -33,7 +33,7 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 import old_app
 import platforms as catalog
@@ -185,13 +185,23 @@ def problems_of_exclusion(line: object) -> List[str]:
     return ["an ignored line needs a path and a reason: %r" % (line,)]
 
 
+def recorded_ok(value: object) -> bool:
+    """The uncommitted files at the reading: each path with its digest, or null for what was not a file."""
+    return isinstance(value, dict) and all(
+        isinstance(name, str) and (digest is None or isinstance(digest, str))
+        for name, digest in value.items()
+    )
+
+
 def check_map(port: dict) -> None:
     problems = []
     source = port.get("source")
     if not isinstance(source, dict) or not isinstance(source.get("read_on"), str):
         problems.append("source must say when the old app was read")
-    elif not text_or_none(source.get("commit")) or not isinstance(source.get("uncommitted", []), list):
-        problems.append("source must hold a commit or null, and the uncommitted files as a list")
+    elif not text_or_none(source.get("commit")) or not recorded_ok(source.get("uncommitted", {})):
+        problems.append(
+            "source must hold a commit or null, and the uncommitted files as a map of path to digest or null"
+        )
     if not text_or_none(port.get("closed")):
         problems.append("closed must be a date or null")
     for name in ("order", "ignored", "entries"):
@@ -263,7 +273,8 @@ def pin(repo: Path, port: dict, old: Path) -> List[str]:
     pending = old_app.uncommitted(old) if commit else []
     if commit is None or pending is None:
         commit, pending = None, []
-    port["source"] = {"commit": commit, "read_on": today(), "uncommitted": pending}
+    recorded = {name: old_app.digest_of(old / name) for name in pending}
+    port["source"] = {"commit": commit, "read_on": today(), "uncommitted": recorded}
     save_map(repo, port)
     if commit is None:
         return ["git does not follow this folder: later changes to the old app cannot be detected"]
@@ -273,13 +284,17 @@ def pin(repo: Path, port: dict, old: Path) -> List[str]:
     return lines
 
 
-def changed_since_read(port: dict, old: Path) -> Optional[List[str]]:
-    """Files of the old app that changed after it was read, or None when nobody can tell."""
-    commit = port["source"].get("commit")
-    changed = old_app.changed_since(old, commit) if commit else None
-    if changed is None:
-        return None
-    return sorted(set(changed) - set(port["source"].get("uncommitted", [])))
+def changed_since_read(port: dict, listed: List[str], old: Path) -> List[str]:
+    """Files of the old app that changed after it was read, from the names git lists.
+
+    A file that was already uncommitted when the old app was read is judged by its digest
+    then and now: one committed as it was read is no change, one put back as it was at the
+    commit is.
+    """
+    recorded = port["source"].get("uncommitted", {})
+    changed = [name for name in listed if name not in recorded]
+    changed += [name for name, digest in recorded.items() if old_app.digest_of(old / name) != digest]
+    return sorted(set(changed))
 
 
 def brief(repo: Path, port: dict, name: str, folders: List[str]) -> List[str]:
@@ -494,18 +509,29 @@ def features_of(port: dict) -> List[str]:
     return ordered + [name for name in present if name not in ordered]
 
 
+def described(entry: dict) -> str:
+    """What was decided, with its reason when there is one: drop: old."""
+    return entry["decision"] + (": %s" % entry["reason"] if entry.get("reason") else "")
+
+
 def decide(repo: Path, port: dict, words: List[str], reason: Optional[str]) -> List[str]:
-    """Write what the user decided on a feature or on single entries."""
+    """Write what the user decided on a feature or on single entries.
+
+    A feature leaves what was decided before as it is. A single entry is always written.
+    """
     decision, targets = words[0], words[1:]
     if decision not in DECISIONS or not targets:
         raise PortError("--decide needs %s, then features or entries" % ", ".join(DECISIONS))
     reason = (reason or "").strip() or None
     if decision in (CHANGE, DROP) and reason is None:
         raise PortError("--decide %s needs a --reason" % decision)
-    written, left, replaced = [], [], []
+    written, left, replaced, kept = [], [], [], []
     for target in targets:
         single = bool(ID.fullmatch(target))
         for entry in select(port, target, "--decide"):
+            if not single and entry.get("decision") is not None:
+                kept.append("%s (%s)" % (entry["id"], described(entry)))
+                continue
             stays_open = entry.get("doubt") or entry.get("out_of_scope")
             if decision != DROP and entry.get("out_of_scope") and single:
                 raise PortError(
@@ -516,17 +542,18 @@ def decide(repo: Path, port: dict, words: List[str], reason: Optional[str]) -> L
                     "--decide: %s holds a doubt, so it needs the user's answer as --reason" % entry["id"]
                 )
             if decision != DROP and stays_open and not single:
-                if entry.get("decision") is None:
-                    left.append(entry["id"])
+                left.append(entry["id"])
                 continue
             if entry.get("decision") not in (None, decision):
-                replaced.append("%s (was %s)" % (entry["id"], entry["decision"]))
+                replaced.append("%s (was %s)" % (entry["id"], described(entry)))
             entry.update(decision=decision, reason=reason)
             written.append(entry["id"])
     save_map(repo, port)
     lines = ["%s: %s" % (decision, ", ".join(written) or "none")]
     if replaced:
         lines.append("replaced: %s" % ", ".join(replaced))
+    if kept:
+        lines.append("already decided, left as they are: %s" % ", ".join(kept))
     if left:
         lines.append("to decide one by one: %s" % ", ".join(left))
     return lines
@@ -554,20 +581,42 @@ class App:
     scenarios: Dict[str, Dict[str, str]]
     references: Dict[str, Dict[str, str]]
     tokens: dict
+    # The scenarios are green on every platform, and every look is approved.
+    aligned: bool
+    approved: bool
 
     def has(self, entry: dict, name: str) -> bool:
+        if entry["kind"] == "brand":
+            return self.is_token_or_asset(name)
         if SCENARIO.fullmatch(name):
             return name in self.scenarios
-        if entry["kind"] != "brand":
-            return name in self.references
+        return name in self.references
+
+    def is_token_or_asset(self, name: str) -> bool:
         if name.startswith(ASSETS):
             return ".." not in name.split("/") and (self.repo / name).is_file()
+        parts = name.split(".")
         value: object = self.tokens
-        for part in name.split("."):
+        for part in parts:
             if not isinstance(value, dict) or part not in value:
                 return False
             value = value[part]
-        return True
+        # A name at the top whose value is an object is a group of tokens, not a token.
+        return len(parts) > 1 or not isinstance(value, dict)
+
+    def refusal(self, entry: dict, name: str) -> Optional[str]:
+        """Why a name cannot cover the entry, or None when it can."""
+        if self.has(entry, name):
+            return None
+        if entry["kind"] == "brand" and (name in self.scenarios or self.is_group(name)):
+            return (
+                "%s is not a token or an asset: a brand entry is covered by a token such as "
+                "colors.primary or by a file under %s" % (name, ASSETS)
+            )
+        return "%s does not exist" % name
+
+    def is_group(self, name: str) -> bool:
+        return "." not in name and isinstance(self.tokens.get(name), dict)
 
     def behind(self, entry: dict, name: str) -> List[str]:
         """The platforms where a scenario is not green or a look is not approved."""
@@ -598,15 +647,17 @@ def read_app(repo: Path) -> Optional[App]:
         scenarios={scenario.id: dict(cells) for scenario, cells in matrix.rows},
         references=references,
         tokens=read_json(repo / visuals.TOKENS, visuals.TOKENS) or {},
+        aligned=matrix.ok,
+        approved=looks.ok,
     )
 
 
 def lacks(entry: dict, app: App) -> List[str]:
     """Why an entry to port is not covered."""
     covered = entry.get("covered_by", [])
-    unknown = ["%s does not exist" % name for name in covered if not app.has(entry, name)]
-    if unknown:
-        return unknown
+    refused = [reason for reason in (app.refusal(entry, name) for name in covered) if reason]
+    if refused:
+        return refused
     if entry["kind"] == "brand":
         return [] if covered else ["no token or asset"]
     if not any(SCENARIO.fullmatch(name) for name in covered):
@@ -627,8 +678,9 @@ def cover(repo: Path, port: dict, groups: List[List[str]]) -> List[str]:
             raise PortError("--cover: %s is not the ID of an entry" % target)
         (entry,) = select(port, target, "--cover")
         for name in names:
-            if not app.has(entry, name):
-                raise PortError("--cover: %s: %s does not exist" % (target, name))
+            reason = app.refusal(entry, name)
+            if reason:
+                raise PortError("--cover: %s: %s" % (target, reason))
         entry["covered_by"] = names
         lines.append("%s: %s" % (target, ", ".join(names) or "nothing"))
     save_map(repo, port)
@@ -662,15 +714,46 @@ class State:
     unread: Optional[List[str]] = None
     # Pattern -> how many files it leaves out.
     excluded: Dict[str, int] = field(default_factory=dict)
-    # None when changes to the old app cannot be detected.
-    changed: Optional[List[str]] = None
+    # Files of the old app that changed after it was read.
+    changed: List[str] = field(default_factory=list)
+    # git cannot compare the old app with the commit it was read at.
+    unknown_changes: bool = False
+    # git does not follow the old app, so a later change cannot be seen.
+    unfollowed: bool = False
+    # What the folder of the old app lacks: "is empty" or "does not hold <files>".
+    missing: Optional[str] = None
     unnamed: List[str] = field(default_factory=list)
+    aligned: bool = False
+    approved: bool = False
+
+    def open_because(self) -> List[str]:
+        """Why the port is open, in words. Empty when it is complete: the one place this is decided."""
+        reasons = []
+        if not self.app_exists:
+            reasons.append("the app is not created yet")
+        if not self.entries:
+            reasons.append("the map holds no entry")
+        if self.unread is None:
+            reasons.append("the old app is not on this machine")
+        if self.missing:
+            reasons.append("the folder of the old app is incomplete")
+        if self.unknown_changes:
+            reasons.append("git cannot compare the old app with its commit")
+        if self.changed:
+            reasons.append("the old app changed after it was read")
+        if self.unread:
+            reasons.append("files of the old app nobody accounted for")
+        if self.undecided:
+            reasons.append("entries without a decision")
+        if self.uncovered:
+            reasons.append("entries without coverage")
+        if self.behind:
+            reasons.append("covered entries not aligned yet")
+        return reasons
 
     @property
     def complete(self) -> bool:
-        return self.app_exists and self.entries > 0 and self.unread == [] and not (
-            self.undecided or self.uncovered or self.behind or self.changed
-        )
+        return not self.open_because()
 
 
 def build_state(repo: Path, port: dict) -> State:
@@ -690,20 +773,45 @@ def build_state(repo: Path, port: dict) -> State:
     if app is not None:
         named = {name for entry in port["entries"] for name in entry.get("covered_by", [])}
         state.unnamed = [name for name in app.scenarios if name not in named]
+    if app is not None:
+        state.aligned, state.approved = app.aligned, app.approved
     old = where_is(repo)
     if old is not None:
-        places = [old_app.parts_of(text) for entry in port["entries"] for text in entry["evidence"]]
-        cited = {place[0] for place in places if place}
-        files = old_app.files_of(old)
-        patterns = [(line["path"], matcher(line["path"])) for line in port["ignored"]]
-        for path, pattern in patterns:
-            state.excluded[path] = sum(1 for file in files if pattern.fullmatch(file))
-        state.unread = [
-            file for file in files
-            if file not in cited and not any(pattern.fullmatch(file) for _, pattern in patterns)
-        ]
-        state.changed = changed_since_read(port, old)
+        read_old_app(state, port, old)
     return state
+
+
+def read_old_app(state: State, port: dict, old: Path) -> None:
+    """What the old app holds against the entries: its files, its changes, and the places cited."""
+    # A withdrawn entry cites nothing that the old app still has to account for.
+    cited_by = [
+        parts for entry in port["entries"] if not is_withdrawn(entry)
+        for parts in map(old_app.parts_of, entry["evidence"]) if parts
+    ]
+    cited = {parts[0] for parts in cited_by}
+    files = old_app.files_of(old)
+    patterns = [(line["path"], matcher(line["path"])) for line in port["ignored"]]
+    state.excluded = {path: sum(1 for file in files if pattern.fullmatch(file)) for path, pattern in patterns}
+    state.unread = [
+        file for file in files
+        if file not in cited and not any(pattern.fullmatch(file) for _, pattern in patterns)
+    ]
+    commit = port["source"].get("commit")
+    if commit is None:
+        state.unfollowed = True
+    else:
+        listed = old_app.changed_since(old, commit)
+        if listed is None:
+            state.unknown_changes = True
+        else:
+            state.changed = changed_since_read(port, listed, old)
+    if not files:
+        state.missing = "is empty"
+    else:
+        # A file git lists as changed is already in the section on changes: it is named once.
+        gone = sorted({parts[0] for parts in cited_by if not old_app.present(old, parts[0])} - set(state.changed))
+        if gone:
+            state.missing = "does not hold %s" % shown(gone)
 
 
 def by_feature(entries: Iterable[dict]) -> List[str]:
@@ -747,6 +855,8 @@ def render(repo: Path, port: dict, state: State) -> str:
         if body:
             lines.extend(["", "## " + title] + body)
 
+    if not port["entries"]:
+        section("No entry yet", ["The map holds no entry: the readers have not joined one."])
     section("Without a decision", by_feature(state.undecided))
     section("Without coverage", by_reason(state.uncovered))
     section("Covered, not aligned yet", by_reason(state.behind))
@@ -757,8 +867,24 @@ def render(repo: Path, port: dict, state: State) -> str:
             "Files of the old app",
             ["Not checked: the old app is not on this machine. Say where it is with --source."],
         )
-    elif state.unread:
+    elif state.missing:
+        section(
+            "Files of the old app",
+            ["Not checked: the folder %s. Say where the old app is with --source." % state.missing],
+        )
+    if state.unread:
         section("Files nobody accounted for", ["%d: %s" % (len(state.unread), shown(state.unread))])
+    if state.unknown_changes:
+        section(
+            "Changes to the old app",
+            ["Not checked: git cannot compare the old app with the commit it was read at."
+             " When it is as the entries say, record it with --pin."],
+        )
+    elif state.unfollowed:
+        section(
+            "Changes to the old app",
+            ["Not checked: git does not follow the old app, so a later change cannot be seen."],
+        )
     if state.changed:
         citing = {
             file: [
@@ -784,8 +910,16 @@ def render(repo: Path, port: dict, state: State) -> str:
 
 def close(repo: Path, port: dict) -> List[str]:
     state = build_state(repo, port)
-    if not state.complete:
-        raise PortError("--close: the port is still open: run the check without options to see why")
+    reasons = state.open_because()
+    if reasons:
+        raise PortError("--close: the port is still open (%s)" % "; ".join(reasons))
+    waiting = []
+    if not state.aligned:
+        waiting.append("the scenarios are not all green")
+    if not state.approved:
+        waiting.append("the looks are not all approved")
+    if waiting:
+        raise PortError("--close: %s: traceability.py and visuals.py show which" % " and ".join(waiting))
     port["closed"] = today()
     save_map(repo, port)
     return ["closed on %s" % port["closed"]]
