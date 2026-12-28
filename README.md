@@ -74,7 +74,7 @@ A feature file describes rules, screens and scenarios:
 - Then: `items.list` contains a row with the text "Milk"
 ```
 
-A scenario says what the user does in words that hold on every platform, "choose" and "enter" rather than "tap" or "click". The identifiers in backticks are names every platform must expose to its UI tests: accessibility identifiers on iOS, test tags on Android, a marked line of output in a terminal. Each platform implements the scenario as a native UI test whose name carries the ID (`test_SC002_addItem` in XCUITest, `sc002_addItem` in Compose UI Test). A feature is done when the rows of all its scenarios are green on every platform and, where the app has visual references, every look is approved:
+A scenario says what the user does in words that hold on every platform, "choose" and "enter" rather than "tap" or "click". The identifiers in backticks are names every platform must expose to its UI tests: accessibility identifiers on iOS, test tags on Android, a marked line of output in a terminal. Each platform implements the scenario as a native UI test whose name carries the ID (`test_SC002_addItem` in XCUITest, `sc002_addItem` in Compose UI Test). A feature is done when the rows of all its scenarios are green on every platform:
 
 ```
 | Scenario | iOS | Android | macOS terminal |
@@ -82,6 +82,8 @@ A scenario says what the user does in words that hold on every platform, "choose
 | SC-001 The app launches | pass | pass | pass |
 | SC-002 Add an item | pass | pass | pass |
 ```
+
+Where the app has visual references, every look must be approved too.
 
 A pass counts only for the code and the text it was obtained with. When a file of a platform changed after its last test run, or the text of a scenario changed after its test was written, the cell says `outdated` and the feature is not done. `trace/confirmed.json` records which text each test was checked against; the plugin writes it, and it is committed with the report.
 
@@ -158,7 +160,7 @@ The commands it chooses among can also be typed directly:
 | Phase | Command | Use it to |
 |---|---|---|
 | Creation | `/multipla:init` | Create a new app repository: languages, discovery, platform proposal, toolchain check, scaffold, first green matrix |
-| Evolution | `/multipla:feature` | Add or change behaviour, or the brand, starting from the spec |
+| Evolution | `/multipla:feature` | Add or change behaviour, the look of a screen or the brand, starting from the spec |
 | Maintenance | `/multipla:fix` | Classify a bug against the spec, add a regression scenario, fix it |
 | Any time | `/multipla:status` | Show the matrix and explain every gap |
 
@@ -177,7 +179,7 @@ Until the configuration is written, init keeps your answers in `multipla-init.md
 
 ### Adding or changing a feature
 
-`/multipla:feature` starts with a conversation about what the app should do, in the language chosen at init: no frameworks, no layouts, no platform names. It writes the rules, the screens and the scenarios in the spec and shows you the diff. Approving the spec is the only confirmation it always asks for. Then it dispatches one agent per platform, brings their spec questions back to you, writes your answers into the spec, and finishes when the matrix is green and, where the app has visual references, every look is approved.
+`/multipla:feature` starts with a conversation about what the app should do, in the language chosen at init: no frameworks, no platform names, and no layouts unless you ask for a look. It writes the rules, the screens and the scenarios in the spec and shows you the diff. Approving the spec is the only confirmation it always asks for. Then it dispatches one agent per platform, brings their spec questions back to you, writes your answers into the spec, and finishes when the matrix is green and, where the app has visual references, every look is approved.
 
 ### Fixing a bug
 
@@ -195,7 +197,7 @@ Every platform gets the regression test, including those where nobody saw the bu
 
 A platform arranges a screen the way its users expect, and most screens need nothing more. When you want the look of one decided, give the plugin a picture of it, or describe it: it becomes a **visual reference** in the spec, such as `cart.full.light`, with its layout in words in `spec/ui/`. From then on the reference wins over the platform's own habits, down to the controls. The platform keeps only what the system draws, its way back, its safe areas, accessibility and its system font.
 
-The test that brings the app to that state also takes a picture of it. A reviewer agent compares the two, the differences go back to the platform's agent, and what is left is shown to you side by side in a local page, `trace/ui/review.html`. Once you have looked, only what you name is corrected further. Only you approve a look. An approval lapses when the reference, its layout in words or the brand tokens change, or when the screen comes out looking different, for example with a new icon. `/multipla:status` says so.
+The test that brings the app to that state also takes a picture of it. A reviewer agent compares the two, the differences go back to the platform's agent, and what is left is shown to you side by side in a local page, `trace/ui/review.html`. Once you have looked, only what you name is corrected further. Only you approve a look. An approval lapses when the reference, its layout in words or the brand tokens change, or when the screen comes out looking different, for example with a new icon. `/multipla:status` says so. To change a look, say it in words or give a new picture: it replaces the one the platforms followed, and every platform is reviewed again.
 
 The brand can hold more than the four colors: named colors, text sizes, spacing and corners in `spec/brand/tokens.json`, and icons, images and fonts in `spec/brand/assets/`.
 
