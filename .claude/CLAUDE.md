@@ -142,6 +142,15 @@ An eval suite, in `evals/`, now repeats part of this on every change: eight case
 
 The suite does not cover what happens after the user's answer, a whole feature from the approval to the commit, or the packs.
 
+A fourth run, on the fixture of the evals with Sonnet and the maintainer's assistant playing the person, tried what 0.2.1 added: a feature that rewords an existing scenario, a fix started over an uncommitted edit, and a session that closed right after the spec was committed. All three closed green and committed, on one command-line platform. What it showed:
+
+- **The orchestrator recorded what passed each time**, with `--confirm`, before it committed.
+- **The uncommitted edit was noticed and stayed out of the commits.** The session showed it and waited.
+- **The interrupted change was found.** The matrix gave the reworded scenario as `outdated`, and `feature` finished it from there. Before 0.2.1 it would have been green.
+- **One session out of four answered "where do we stand?" without the skills**, by reading the files, and offered to write the platform code itself. When told to go ahead it read the `CLAUDE.md` again and went through `go`.
+- **A fix for a spec gap added the scenario and not the rule**, so the Rules of the feature said nothing of what was decided. Since 0.2.2 `fix` asks for both, and the rule was there in all four spec gaps tried on the same fixture.
+- **A rule can say more than its scenario.** In the first of those trials the user widened the rule while approving it, no scenario covered the addition, and the matrix was green. `fix` now asks for a scenario for that too; the same case, run twice more, got one both times.
+
 Still unknown:
 
 - **A platform with a real window, without a pack.** Both runs used a terminal. On macOS a windowed interface test needs Automation Mode, which only the owner of the machine can turn on.

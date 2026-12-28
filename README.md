@@ -173,7 +173,7 @@ Until the configuration is written, init keeps your answers in `multipla-init.md
 | What the spec says | Class | What happens |
 |---|---|---|
 | It describes the behaviour and the app contradicts it | Platform bug | A regression scenario, then a fix on the affected platform |
-| Nothing about this case | Spec gap | A new scenario that decides the behaviour, implemented on every platform |
+| Nothing about this case | Spec gap | A new rule and its scenarios, which decide the behaviour, implemented on every platform |
 | What the app does, and that is what you dislike | Spec error | It stops and continues with `/multipla:feature` |
 
 Every platform gets the regression test, including those where nobody saw the bug: there it either passes at once or reveals the same bug.
