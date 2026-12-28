@@ -183,7 +183,7 @@ class AgentsTest(unittest.TestCase):
             self.assertIn(
                 "Where there is a status bar, the app still chooses whether its text and icons are "
                 "light or dark: make them readable on what is behind them, on every screen and in "
-                "both modes. Before changing anything look at it on the running app, with a "
+                "both modes. Before changing its colors, look at it on the running app, with a "
                 "screenshot of the device, and change it only when it cannot be read.", section, name)
         text = self.agent("android-kotlin")
         code = text[text.index("## App code"):text.index("## The look")]
@@ -305,7 +305,7 @@ class AgentsTest(unittest.TestCase):
         text = self.agent(p.REVIEWER_AGENT)
         self.assertIn(
             "`Defects` holds only what you are sure of: a difference you are not sure of goes under "
-            "`Unclear`, with what makes you unsure.", text)
+            "`Unclear`, with what makes you unsure, and never makes the verdict \"defects\" by itself.", text)
         self.assertNotIn("say so in that line", text)
         report = text[text.index("- Unclear:"):]
         self.assertIn("  - <element>: <a difference you are not sure of, and what makes you unsure>\n", report)
@@ -523,13 +523,15 @@ class SkillsTest(unittest.TestCase):
         section = self.shared("## The look of the screens", "\n## Working branch")
         defects = section[section.index("3. **Defects.**"):section.index("4. **What is left.**")]
         self.assertIn(
-            "that this change did not ask to alter, or, once the user has seen the page, anything "
-            "they did not name: it is a note for the user", defects)
+            "that this change did not ask to alter, or one already visible in the capture the user saw "
+            "on the page and did not name: it is a note for the user", defects)
         approval = section[section.index("5. **The user approves.**"):]
-        self.assertIn("Only then send back what they named, and nothing else", approval)
+        self.assertIn("Only then send back, of what they saw, only what they named", approval)
         self.assertIn(
-            "The rest is settled, also in a pair they accept except for one point, and the layout "
-            "gains only what they named.", approval)
+            "The rest of what they saw is not corrected further, also in a pair they accept except for "
+            "one point, but it is approved only when they say so, and the layout gains only what they "
+            "named.", approval)
+        self.assertNotIn("settled", approval)
 
     def test_a_request_that_changes_what_the_app_does_goes_through_the_spec(self):
         section = self.shared("## The look of the screens", "\n## Working branch")
@@ -537,7 +539,8 @@ class SkillsTest(unittest.TestCase):
         self.assertIn(
             "When what they ask changes what the app does, such as following the text size of the "
             "system, it is a change of the spec like any other: show the rule and the scenario, wait "
-            "for the yes, and apply it to every platform unless they limit it.", approval)
+            "for the yes, and dispatch the scenario under `Implement` or `Changed`, not as a `Look` line, "
+            "to every platform unless they limit it.", approval)
 
     def test_a_note_is_only_for_what_the_user_should_see(self):
         section = self.shared("## The look of the screens", "\n## Working branch")
@@ -584,7 +587,10 @@ class SkillsTest(unittest.TestCase):
 
     def test_the_spec_edits_of_the_look_are_committed_and_both_checks_close(self):
         section = self.shared("## The look of the screens", "\n## Working branch")
-        self.assertIn("Every edit of `spec/` made while following this section", section)
+        self.assertIn(
+            "Every edit of `spec/` made while following this section, and every picture an approval adds "
+            "to `spec/ui/`, is committed as `spec: look of <screen>`, except the rule and the scenario of "
+            "a request that is more than look: they are committed as any other change of the spec.", section)
         self.assertEqual(section.count("`spec: look of <screen>`"), 1)
         self.assertIn("Both checks must exit with 0 right before the commit of the platforms", section)
         self.assertIn("run the matrix again", section)
