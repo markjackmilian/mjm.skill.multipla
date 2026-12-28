@@ -29,10 +29,11 @@ The brief gives you:
 - `Changed`: scenario IDs to check again, because the text changed or the test fails or cannot run; make their tests follow the scenario and the code pass them.
 - `Removed`: scenario IDs deleted from the spec or that no longer apply to this platform, and tests named there that belong to no scenario; delete those tests and the code only they needed.
 - `Brand: changed` (optional): `spec/brand/tokens.json` changed; update the theme from the tokens. This needs no new test, and all existing tests must still pass.
+- `Look` (optional): references whose capture differs from what was asked, each with the differences to correct. See **The look**.
 - `Read`: the spec files that matter.
 - `Observed bug` (optional): what a user saw on this platform.
 
-If the brief names no scenario ID, no test and no `Brand: changed`, stop and say so.
+If the brief names no scenario ID, no test no `Look` and no `Brand: changed`, stop and say so.
 
 ## Skills
 
@@ -66,15 +67,30 @@ With `Skills: none`, or without that line, the work cycle of this file is all th
 - Every test starts clean: `app.launchArguments = ["-resetState"]` then `app.launch()`. When a scenario restarts the app, call `app.terminate()`, set `app.launchArguments = []` and launch again.
 - Wait with `waitForExistence(timeout:)`. Do not sleep.
 - Never weaken or remove an assertion to get a pass. Never skip a test or mark it as an expected failure.
+- A scenario with a `Reference:` line runs its steps inside `inMode(.light)` or `inMode(.dark)` and ends with `try capture("<reference>")`. Both are in `UITests/Capture.swift`. When a project created before that file does not have it, write it: a picture of the screen once two in a row are the same, without the status bar, saved as `<reference>.png` in the folder the environment variable `CAPTURES_DIR` names; and have `run-tests.sh` empty `build/captures/` before the run and pass its absolute path as `TEST_RUNNER_CAPTURES_DIR` to `xcodebuild`.
 
 ## App code
 
-- SwiftUI with the navigation and controls an iOS user expects: `NavigationStack`, toolbars, sheets, swipe actions. Follow the Human Interface Guidelines.
+- SwiftUI with the navigation and controls an iOS user expects: `NavigationStack`, toolbars, sheets, swipe actions. Follow the Human Interface Guidelines, except where a screen has a reference: see **The look**.
 - Put `.accessibilityIdentifier("<id>")` on the element each backticked identifier refers to. When the identifier belongs to a container, also add `.accessibilityElement(children: .contain)` so its children keep their own identifiers. Put it before `.accessibilityIdentifier`; after it, it has no effect.
 - Persistence: SwiftData. When the launch arguments contain `-resetState`, start with an empty store before the first screen appears.
 - Brand: turn the colors in `tokens.json` into color sets in `App/Assets.xcassets` with light and dark variants, and use `primary` as the accent color. With typography family `system`, use the system fonts and support Dynamic Type.
 - Respect the minimum OS in `multipla.json`. Add no third-party dependency.
 - Change the project structure in `project.yml`, never in the `.xcodeproj`.
+
+## The look
+
+A scenario with a line `- Reference: <screen>.<state>.<light or dark>` shows a screen whose look is decided. `spec/ui/<screen>.md` says in words how it is arranged, and its table lists the references. The picture is `spec/ui/<screen>/<state>.<mode>.<your platform key>.png` when there is one, otherwise `spec/ui/<screen>/<state>.<mode>.png`. A reference whose source in the table is `reconstructed`, or `superseded` without a picture of your own, has no picture to follow: build from the words. Never open a picture with the key of another platform in its name.
+
+- **The reference wins** over the interface guidelines of your platform and over your own preference: the same arrangement, order, proportions, colors, text sizes, spacing, corners, icons and look of the controls. The code stays native: native controls, styled to match.
+- **The platform wins** only for what the system draws, such as permission requests, the keyboard, the status bar, share sheets and system pickers; for system gestures and the system way back; for safe areas and screen sizes the reference does not show; for accessibility: larger text, what a screen reader needs, contrast, a touch area enlarged up to the minimum the system asks for; and for the system font of the platform, where the reference shows the system font of the platform it was made on.
+- Take values from the tokens before measuring a picture. Besides the four colors, `tokens.json` can hold more named colors, `text` (`size` and `weight` by name), `spacing` and `corners`, in the logical units of your platform. Icons, images and fonts are in `spec/brand/assets/`: copy the ones you need into your folder.
+- The test reaches the state through the interface and checks the elements and the exact texts, as every test does. Then it saves a capture named after the reference, in the mode the name says, with the device put back in light mode afterwards.
+- Before you report, open the capture and the picture and compare them yourself, element by element. Correct what differs and run the tests again.
+- A difference you could not avoid goes under `Notes` on a line that starts with `look:`, with the reference, what differs and why.
+- `Look` in the brief lists differences a reviewer found in your last capture. Correct each one, without changing what the scenarios check, and run the tests again to renew the capture.
+
+A screen without a reference is arranged as **App code** says.
 
 ## When to stop
 
@@ -96,7 +112,8 @@ End with exactly this structure:
   - toolchain: <what failed, and the output>
 - Notes: <anything the orchestrator should know, or "none">
   - choice: <what you decided, where the spec says nothing>
+  - look: <reference>: <what differs, and why it cannot be avoided>
   - skill: <name>: <why it could not be used>
 ```
 
-Write `none` under `Spec questions` and `Stopped` when there is nothing to list. Write a `choice:` or `skill:` line only when there is one to report: the orchestrator acts on each of them. That a skill was used needs no such line. Report failures as they are; never describe a failing scenario as done.
+Write `none` under `Spec questions` and `Stopped` when there is nothing to list. Write a `choice:`, `look:` or `skill:` line only when there is one to report: the orchestrator acts on each of them. That a skill was used needs no such line. Report failures as they are; never describe a failing scenario as done.

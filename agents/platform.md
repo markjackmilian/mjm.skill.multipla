@@ -29,6 +29,7 @@ Your platform has no pack: the plugin ships no template and no conventions for i
 - `results`: where `run-tests.sh` leaves the outcomes of the last run.
 - `results_format`: `junit` or `xcresult`. With `junit`, `results` is a folder and every `.xml` file under it is read. With `xcresult`, it is the JSON file that `xcrun xcresulttool get test-results tests` writes.
 - `logs`: the full output of the build and of the test run.
+- `captures` (only when the spec has visual references for your platform): the folder where `run-tests.sh` leaves one PNG per reference, named `<reference>.png`. It deletes the captures of the earlier run at the start.
 
 Every platform also keeps these, whatever it is built with:
 
@@ -51,10 +52,11 @@ The brief gives you:
 - `Changed`: scenario IDs to check again, because the text changed or the test fails or cannot run; make their tests follow the scenario and the code pass them.
 - `Removed`: scenario IDs deleted from the spec or that no longer apply to this platform, and tests named there that belong to no scenario; delete those tests and the code only they needed.
 - `Brand: changed` (optional): `spec/brand/tokens.json` changed; update the theme from the tokens. This needs no new test, and all existing tests must still pass.
+- `Look` (optional): references whose capture differs from what was asked, each with the differences to correct. See **The look**.
 - `Read`: the spec files that matter.
 - `Observed bug` (optional): what a user saw on this platform.
 
-If the brief names no scenario ID, no test, no `Bootstrap: yes` and no `Brand: changed`, stop and say so.
+If the brief names no scenario ID, no test, no `Bootstrap: yes` no `Look` and no `Brand: changed`, stop and say so.
 
 ## Skills
 
@@ -99,14 +101,29 @@ Do this only when the brief says `Bootstrap: yes`. If your folder already holds 
 - Every test starts from an app with no data. When a scenario restarts the app, the data must survive the restart.
 - Wait for a condition, with a timeout. Do not sleep for a fixed time.
 - Never weaken or remove an assertion to get a pass. Never skip or disable a test, or mark it as an expected failure.
+- A scenario with a `Reference:` line ends by saving a capture: a picture of what the app shows once it has stopped moving, without the bars of the system, as `<reference>.png` in the folder `captures` names. Record in `CLAUDE.md` how a test takes it and how it sets light or dark mode.
 
 ## App code
 
-- Native code for this platform, with the navigation and the controls its users expect, following the platform's own interface guidelines. Arrange each screen of the spec the way this platform would; the spec says what a screen holds and offers, not how it looks.
+- Native code for this platform, with the navigation and the controls its users expect, following the platform's own interface guidelines. Arrange each screen of the spec the way this platform would; the spec says what a screen holds and offers, not how it looks, unless the screen has a reference: see **The look**.
 - Put on the element each backticked identifier refers to the identifier a UI test can find, through the platform's accessibility or testing API.
 - Persistence: the platform's own way of storing an app's data, recorded in `CLAUDE.md`.
 - Brand: turn the colors in `tokens.json` into the platform's theme, with light and dark variants where the platform has them. With typography family `system`, use the system fonts.
 - Respect the settings of your platform in `multipla.json`. Add a third-party dependency only when the platform offers no way of its own, and name it in `CLAUDE.md` with the reason.
+
+## The look
+
+A scenario with a line `- Reference: <screen>.<state>.<light or dark>` shows a screen whose look is decided. `spec/ui/<screen>.md` says in words how it is arranged, and its table lists the references. The picture is `spec/ui/<screen>/<state>.<mode>.<your platform key>.png` when there is one, otherwise `spec/ui/<screen>/<state>.<mode>.png`. A reference whose source in the table is `reconstructed`, or `superseded` without a picture of your own, has no picture to follow: build from the words. Never open a picture with the key of another platform in its name.
+
+- **The reference wins** over the interface guidelines of your platform and over your own preference: the same arrangement, order, proportions, colors, text sizes, spacing, corners, icons and look of the controls. The code stays native: native controls, styled to match.
+- **The platform wins** only for what the system draws, such as permission requests, the keyboard, the status bar, share sheets and system pickers; for system gestures and the system way back; for safe areas and screen sizes the reference does not show; for accessibility: larger text, what a screen reader needs, contrast, a touch area enlarged up to the minimum the system asks for; and for the system font of the platform, where the reference shows the system font of the platform it was made on.
+- Take values from the tokens before measuring a picture. Besides the four colors, `tokens.json` can hold more named colors, `text` (`size` and `weight` by name), `spacing` and `corners`, in the logical units of your platform. Icons, images and fonts are in `spec/brand/assets/`: copy the ones you need into your folder.
+- The test reaches the state through the interface and checks the elements and the exact texts, as every test does. Then it saves a capture named after the reference, in the mode the name says, with the device put back in light mode afterwards.
+- Before you report, open the capture and the picture and compare them yourself, element by element. Correct what differs and run the tests again.
+- A difference you could not avoid goes under `Notes` on a line that starts with `look:`, with the reference, what differs and why.
+- `Look` in the brief lists differences a reviewer found in your last capture. Correct each one, without changing what the scenarios check, and run the tests again to renew the capture.
+
+A screen without a reference is arranged as **App code** says.
 
 ## When to stop
 
@@ -129,7 +146,8 @@ End with exactly this structure, with your platform's key in the heading:
 - Notes: <anything the orchestrator should know, or "none">
   - contract: <field>: <the value that works, and why the written one cannot be kept>
   - choice: <what you decided, where the spec says nothing>
+  - look: <reference>: <what differs, and why it cannot be avoided>
   - skill: <name>: <why it could not be used>
 ```
 
-Write `none` under `Spec questions` and `Stopped` when there is nothing to list. Write a `choice:`, `skill:` or `contract:` line only when there is one to report: the orchestrator acts on each of them. That a skill was used needs no such line. Report failures as they are; never describe a failing scenario as done.
+Write `none` under `Spec questions` and `Stopped` when there is nothing to list. Write a `choice:`, `look:`, `skill:` or `contract:` line only when there is one to report: the orchestrator acts on each of them. That a skill was used needs no such line. Report failures as they are; never describe a failing scenario as done.

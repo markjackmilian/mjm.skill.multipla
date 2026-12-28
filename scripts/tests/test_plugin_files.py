@@ -121,6 +121,40 @@ class AgentsTest(unittest.TestCase):
         for name in self.REPORT_HEADINGS:
             self.assertIn("- `Platform`:", self.agent(name), name)
 
+    def look_section(self, name):
+        match = re.search(r"^## The look\n(.*?)(?=^## |\Z)", self.agent(name), re.S | re.M)
+        self.assertTrue(match, "%s has no section on the look" % name)
+        return match.group(1).strip()
+
+    def test_every_agent_follows_a_reference_in_the_same_way(self):
+        sections = [self.look_section(name) for name in self.REPORT_HEADINGS]
+        self.assertEqual(sections[0], sections[1])
+        self.assertEqual(sections[0], sections[2])
+        section = sections[0]
+        self.assertIn("**The reference wins** over the interface guidelines", section)
+        self.assertIn("**The platform wins** only for", section)
+        accessibility = (
+            "accessibility: larger text, what a screen reader needs, contrast, "
+            "a touch area enlarged up to the minimum the system asks for"
+        )
+        self.assertIn("for " + accessibility, section)
+        self.assertIn(accessibility, self.agent(p.REVIEWER_AGENT))
+        self.assertIn(
+            "for the system font of the platform, where the reference shows the system font "
+            "of the platform it was made on", section)
+        self.assertIn("Never open a picture with the key of another platform in its name", section)
+        self.assertIn("compare them yourself, element by element", section)
+        self.assertIn("on a line that starts with `look:`", section)
+        for name in self.REPORT_HEADINGS:
+            text = self.agent(name)
+            self.assertIn("- `Look` (optional):", text, name)
+            self.assertIn("  - look: <reference>:", text, name)
+            self.assertIn("A scenario with a `Reference:` line", text, name)
+            self.assertIn("no `Look` and no `Brand: changed`, stop", text, name)
+
+    def test_the_general_agent_knows_the_captures_field(self):
+        self.assertIn("- `captures` (only when", self.agent("platform"))
+
     def test_the_reviewer_reads_pictures_and_the_spec_and_changes_nothing(self):
         fields = frontmatter(ROOT / "agents" / (p.REVIEWER_AGENT + ".md"))
         self.assertEqual(fields["name"], p.REVIEWER_AGENT)
