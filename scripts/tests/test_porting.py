@@ -236,7 +236,54 @@ class JoinTest(PortCase):
         self.done("--brief", "code", "lib")
         brief = json.loads((self.repo / "port/.brief/code.json").read_text("utf-8"))
         self.assertEqual(brief["files"], ["lib/cart.x"])
-        self.refused("--brief", "code", "nowhere", says="no file there")
+        self.refused("--brief", "code", "nowhere", says="--brief: the old app has no file at: nowhere")
+
+    def files_of_brief(self, name):
+        return json.loads((self.repo / ("port/.brief/%s.json" % name)).read_text("utf-8"))["files"]
+
+    def test_a_brief_takes_folders_and_files(self):
+        self.write(self.old, "README.md", "a\n")
+        self.write(self.old, "README.md.bak", "a\n")
+        self.done("--brief", "top", "README.md", "art/")
+        self.assertEqual(self.files_of_brief("top"), ["README.md", "art/logo.png"])
+
+    def test_a_word_that_matches_nothing_refuses_the_brief(self):
+        self.refused("--brief", "code", "lib", "nowhere", "lib/cart", "/",
+                     says="--brief: the old app has no file at: nowhere, lib/cart, /")
+        self.assertFalse((self.repo / "port/.brief/code.json").exists())
+        self.assertFalse((self.repo / p.SEAL).exists())
+
+    def test_a_dot_stands_for_the_whole_app(self):
+        for words in ((".",), ("lib", "./")):
+            self.done("--brief", "code", *words)
+            self.assertEqual(self.files_of_brief("code"), ["art/logo.png", "lib/cart.x"], words)
+
+    def test_a_line_left_out_by_mistake_is_taken_back(self):
+        lines = [{"path": "art/**", "reason": "the store page"}, {"path": "**/*.x", "reason": "too much"}]
+        self.join(ignored=lines)
+        self.assertNotIn("Files nobody accounted for", self.run_script()[1])
+        self.refused("--unignore", "**/*.x", "art", says="--unignore: not left out: art. Left out: art/**, **/*.x")
+        self.assertEqual(self.done("--unignore", "**/*.x"), "no longer left out: **/*.x\n")
+        self.assertEqual(self.map()["ignored"], lines[:1])
+        self.assertIn("## Files nobody accounted for\n1: lib/cart.x", self.run_script()[1])
+
+    def test_a_correction_uncovers_what_covered_the_entry(self):
+        self.join(entry(), entry(what="Another"))
+        content = self.map()
+        for item in content["entries"]:
+            item.update(decision="keep", covered_by=["SC-002"])
+        self.write(self.repo, p.MAP, content)
+        out = self.join(entry(id="P-001", what="Better words"), entry(id="P-002", what="Another", evidence=["lib/cart.x:3"]))
+        self.assertIn("corrected: P-001, P-002\nto cover again: P-001\nto decide again: none\n", out)
+        self.assertEqual(self.entries()["P-001"]["covered_by"], [])
+        self.assertEqual(self.entries()["P-002"]["covered_by"], ["SC-002"])
+        self.assertIn("to cover again: none", self.join(entry(id="P-001", what="Better words")))
+
+    def test_the_check_says_the_order(self):
+        self.join(entry(), entry(feature="other"))
+        self.assertRegex(self.run_script()[1], r"\nOld app: .*\nOrder: not set\n")
+        self.done("--order", "other")
+        self.assertRegex(self.run_script()[1], r"\nOld app: .*\nOrder: other, cart\n")
 
     def test_entries_get_ids_that_are_never_used_again(self):
         self.assertIn("added: P-001, P-002", self.join(entry(), entry(what="Another")))
@@ -529,6 +576,7 @@ class CoverageTest(PortCase):
         self.old.rename(self.old.with_name("gone"))
         self.assertIn("The port was closed on", self.done())
         self.refused("--decide", "drop", "cart", "--reason", "x", says="its map is a record")
+        self.refused("--unignore", "art/**", says="its map is a record")
         self.assertIn("P-001", self.done("--show", "P-001"))
 
     def test_an_app_repository_that_is_broken_is_named(self):

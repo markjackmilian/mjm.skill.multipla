@@ -8,9 +8,10 @@ still open. It reads the old app and never writes to it.
     porting.py [repo]                             what is still open
     porting.py [repo] --source <folder>           where the old app is on this machine
     porting.py [repo] --pin                       the old app was read as it is now
-    porting.py [repo] --brief <name> [<folder>...]  what a reader needs, in port/.brief
+    porting.py [repo] --brief <name> [<folder or file>...]  what a reader needs, in port/.brief
     porting.py [repo] --untouched                 has the old app changed since the brief
     porting.py [repo] --join                      take in what the readers wrote
+    porting.py [repo] --unignore <path or glob>...  read again what was left out
     porting.py [repo] --show <feature or P-nnn>...
     porting.py [repo] --decide <keep|change|drop> <feature or P-nnn>... [--reason <text>]
     porting.py [repo] --order <feature>...        the order the features are built in
@@ -297,18 +298,28 @@ def changed_since_read(port: dict, listed: List[str], old: Path) -> List[str]:
     return sorted(set(changed))
 
 
-def brief(repo: Path, port: dict, name: str, folders: List[str]) -> List[str]:
+def files_at(files: List[str], words: List[str], old: Path) -> List[str]:
+    """The files under the folders or at the paths the words give, or all of them without words."""
+    chosen, unknown = set() if words else set(files), []
+    for word in words:
+        name = word.strip("/")
+        found = files if name == "." else [
+            path for path in files if path == name or path.startswith(name + "/")
+        ]
+        chosen.update(found)
+        if not found:
+            unknown.append(word)
+    if unknown or not chosen:
+        raise PortError("--brief: the old app has no file at: %s" % ", ".join(unknown or words or [str(old)]))
+    return [path for path in files if path in chosen]
+
+
+def brief(repo: Path, port: dict, name: str, words: List[str]) -> List[str]:
     """Write what a reader starts from, and remember how the old app was before it ran."""
     if not FEATURE.fullmatch(name):
         raise PortError("--brief: the name must be lowercase letters, digits and hyphens: %r" % name)
     old = needed(repo)
-    prefixes = [folder.strip("/") + "/" for folder in folders if folder.strip("/.")]
-    files = [
-        path for path in old_app.files_of(old)
-        if not prefixes or any(path.startswith(prefix) for prefix in prefixes)
-    ]
-    if not files:
-        raise PortError("--brief: the old app has no file there: %s" % ", ".join(folders or [str(old)]))
+    files = files_at(old_app.files_of(old), words, old)
     entries = [
         {key: entry.get(key) for key in ("id",) + READ}
         for entry in port["entries"] if entry["feature"] == name
@@ -402,6 +413,20 @@ def problems_of_repeats(content: dict, name: str, seen: set) -> List[str]:
     return problems
 
 
+def unignore(repo: Path, port: dict, patterns: List[str]) -> List[str]:
+    """Take lines out of what was left out, so that their files show again."""
+    patterns = list(dict.fromkeys(patterns))
+    there = [line["path"] for line in port["ignored"]]
+    unknown = [pattern for pattern in patterns if pattern not in there]
+    if unknown:
+        raise PortError(
+            "--unignore: not left out: %s. Left out: %s" % (", ".join(unknown), ", ".join(there) or "nothing")
+        )
+    port["ignored"] = [line for line in port["ignored"] if line["path"] not in patterns]
+    save_map(repo, port)
+    return ["no longer left out: %s" % ", ".join(patterns)]
+
+
 def is_withdrawn(entry: dict) -> bool:
     return entry.get("decision") == DROP and str(entry.get("reason") or "").startswith(WITHDRAWN_REASON)
 
@@ -426,7 +451,7 @@ def join(repo: Path, port: dict) -> List[str]:
             problems += problems_of_repeats(content, name, seen)
     if problems:
         raise PortError("nothing was joined:\n- %s" % "\n- ".join(problems))
-    added, corrected, reopened, withdrawn = [], [], [], []
+    added, corrected, uncovered, reopened, withdrawn = [], [], [], [], []
     for content in contents:
         for line in content["ignored"]:
             if line["path"] not in [known["path"] for known in port["ignored"]]:
@@ -459,6 +484,12 @@ def join(repo: Path, port: dict) -> List[str]:
             if entry.get("decision") in (KEEP, CHANGE) and (asks or leaves):
                 entry.update(decision=None, reason=None)
                 reopened.append(entry["id"])
+            # What covered the entry covered what it said before. New lines alone change nothing.
+            if entry.get("covered_by") and any(
+                entry.get(name) != reading[name] for name in READ if name != "evidence"
+            ):
+                entry["covered_by"] = []
+                uncovered.append(entry["id"])
             entry.update(reading)
             corrected.append(entry["id"])
     save_map(repo, port)
@@ -466,7 +497,7 @@ def join(repo: Path, port: dict) -> List[str]:
         path.unlink()
     return [
         "%s: %s" % (label, ", ".join(ids) or "none")
-        for label, ids in (("added", added), ("corrected", corrected),
+        for label, ids in (("added", added), ("corrected", corrected), ("to cover again", uncovered),
                            ("to decide again", reopened), ("withdrawn", withdrawn))
     ]
 
@@ -835,7 +866,9 @@ def render(repo: Path, port: dict, state: State) -> str:
     read = "read on %s" % source["read_on"]
     if source.get("commit"):
         read += " at commit %s" % source["commit"][:12]
-    lines = ["# Port", "", "Old app: %s, %s" % (where_is(repo) or "not on this machine", read), ""]
+    order = ", ".join(features_of(port)) if port["order"] else "not set"
+    lines = ["# Port", "", "Old app: %s, %s" % (where_is(repo) or "not on this machine", read),
+             "Order: %s" % order, ""]
     if port["entries"]:
         lines += [
             "| Feature | Entries | Keep | Change | Drop | To decide | To cover | Not aligned |",
@@ -938,6 +971,8 @@ def act(repo: Path, args: argparse.Namespace) -> List[str]:
         return brief(repo, port, args.brief[0], args.brief[1:])
     if args.join:
         return join(repo, port)
+    if args.unignore is not None:
+        return unignore(repo, port, args.unignore)
     if args.show is not None:
         return show(port, args.show)
     if args.decide is not None:
@@ -960,6 +995,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     only.add_argument("--brief", nargs="+", metavar="NAME", help="write what a reader starts from")
     only.add_argument("--untouched", action="store_true", help="is the old app as at the brief")
     only.add_argument("--join", action="store_true", help="take in what the readers wrote")
+    only.add_argument("--unignore", nargs="+", metavar="PATTERN", help="read again what was left out")
     only.add_argument("--show", nargs="+", metavar="ENTRY", help="print entries in full")
     only.add_argument("--decide", nargs="+", metavar="DECISION", help="write what the user decided")
     only.add_argument("--order", nargs="+", metavar="FEATURE", help="the order of the features")
@@ -971,7 +1007,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--reason", help="why, for --decide")
     args = parser.parse_args(argv)
     repo = Path(args.repo).resolve()
-    acts = (args.source is not None or args.pin or args.brief or args.join or args.show
+    acts = (args.source is not None or args.pin or args.brief or args.join or args.unignore or args.show
             or args.decide or args.order or args.cover or args.close)
     try:
         if args.untouched:
