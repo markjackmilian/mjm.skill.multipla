@@ -274,7 +274,7 @@ def pin(repo: Path, port: dict, old: Path) -> List[str]:
     pending = old_app.uncommitted(old) if commit else []
     if commit is None or pending is None:
         commit, pending = None, []
-    recorded = {name: old_app.digest_of(old / name) for name in pending}
+    recorded = {name: old_app.digest_of(old, name) for name in pending}
     port["source"] = {"commit": commit, "read_on": today(), "uncommitted": recorded}
     save_map(repo, port)
     if commit is None:
@@ -294,7 +294,7 @@ def changed_since_read(port: dict, listed: List[str], old: Path) -> List[str]:
     """
     recorded = port["source"].get("uncommitted", {})
     changed = [name for name in listed if name not in recorded]
-    changed += [name for name, digest in recorded.items() if old_app.digest_of(old / name) != digest]
+    changed += [name for name, digest in recorded.items() if old_app.digest_of(old, name) != digest]
     return sorted(set(changed))
 
 
