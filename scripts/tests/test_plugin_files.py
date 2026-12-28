@@ -371,8 +371,8 @@ class SkillsTest(unittest.TestCase):
         section = self.shared("## The look of the screens", "\n## Working branch")
         self.assertIn('Read `Unclear` in every report, whatever the verdict says, "same" included', section)
         self.assertIn("ask the user which one holds", section)
-        self.assertIn("`spec: look of <screen>`, and have the pair reviewed again", section)
-        self.assertIn("Never choose between picture and words yourself", section)
+        self.assertIn("have the pair reviewed again", section)
+        self.assertIn("never choose between them yourself", section)
         self.assertIn("A pair that was not compared is never shown as reviewed", section)
         self.assertIn(
             "A doubt of the reviewer about a difference is treated like the difference: a note for the user",
@@ -392,6 +392,76 @@ class SkillsTest(unittest.TestCase):
         text = self.skill("feature")
         self.assertIn("A screen with references has one table below the words", text)
         self.assertNotIn("Below the words it has one table", text)
+
+    def test_a_brand_change_supersedes_the_pictures_that_show_the_old_brand(self):
+        text = self.skill("feature")
+        self.assertIn("supersede the references that show it, as **References** says", text)
+        self.assertIn("every `captured` reference that shows a changed token or asset", text)
+        self.assertIn("no words to change unless the layout states the old value", text)
+        self.assertIn("`Brand: changed` already renews the captures", text)
+
+    def test_a_defect_is_filtered_before_it_goes_back_to_the_agent(self):
+        section = self.shared("## The look of the screens", "\n## Working branch")
+        self.assertIn("Do not send back a defect the agent reported on a `look:` line", section)
+        self.assertIn("`trace/ui/<platform key>/<reference>.png`", section)
+        self.assertIn("that this change did not ask to alter", section)
+        self.assertIn("who accepts it or asks for another attempt", section)
+
+    def test_fix_excepts_a_look_a_reference_decides_from_the_regression_test(self):
+        text = self.skill("fix")
+        rules = text[text.index("## Rules"):text.index("## Platforms and languages")]
+        self.assertEqual(rules.count("a look that a reference already decides"), 2)
+        self.assertIn("a reference of that state and mode", text)
+        self.assertIn("propose one, or follow the table", text)
+        self.assertIn("with `spec/brand/tokens.json`", text)
+        self.assertIn("ask for the mode, the state, the device and the text size", text)
+        self.assertIn("A bug in the look has no failing test", text)
+        self.assertIn("still `approved` afterwards", text)
+        self.assertIn("the reference and the approved look", text[text.index("### 7. Summary"):])
+
+    def test_words_that_hold_against_a_picture_supersede_it(self):
+        section = self.shared("## The look of the screens", "\n## Working branch")
+        self.assertIn("add to the layout what the picture shows that still holds", section)
+        self.assertIn('visuals.py" . --supersede <reference>', section)
+        self.assertIn("reviewed again on every platform", section)
+        self.assertIn("earlier approvals lapse: tell the user", section)
+
+    def test_three_rounds_leave_the_user_a_way_out(self):
+        section = self.shared("## The look of the screens", "\n## Working branch")
+        for way in ("accept it as it is", "with the count starting over",
+                    "change the words or the picture", "stop here, with the work uncommitted"):
+            self.assertIn(way, section)
+
+    def test_nothing_is_said_about_looks_where_there_are_no_references(self):
+        silent = "say nothing about looks, pictures or references to the user"
+        section = self.shared("## The look of the screens", "\n## Working branch")
+        self.assertIn(silent, section)
+        self.assertIn(silent, self.skill("status"))
+
+    def test_feature_checks_spec_ui_before_approval(self):
+        text = self.skill("feature")
+        written = text[text.index("### 3. Write the spec"):text.index("### 4. Approval")]
+        self.assertIn("When the change touched `spec/ui/`", written)
+        self.assertIn('visuals.py" .\n', written)
+        self.assertIn("A picture is a PNG", written)
+        dispatch = text[text.index("### 5. Dispatch"):text.index("### 6. Handle")]
+        self.assertIn("a platform without a pack whose contract has no `captures` gets the field", dispatch)
+
+    def test_only_what_changed_is_reviewed_again(self):
+        section = self.shared("## The look of the screens", "\n## Working branch")
+        self.assertIn("only the pairs whose capture or reference changed since their last review", section)
+
+    def test_a_look_line_counts_in_the_brief(self):
+        for name in ["feature", "fix"]:
+            self.assertIn("the scenarios or the `Look` lines of the brief name", self.skill(name), name)
+        self.assertIn("all three lists would be `none` for it and it has no `Look` line", self.skill("feature"))
+
+    def test_the_spec_edits_of_the_look_are_committed_and_both_checks_close(self):
+        section = self.shared("## The look of the screens", "\n## Working branch")
+        self.assertIn("Every edit of `spec/` made while following this section", section)
+        self.assertEqual(section.count("`spec: look of <screen>`"), 1)
+        self.assertIn("Both checks must exit with 0 right before the commit of the platforms", section)
+        self.assertIn("run the matrix again", section)
 
     def test_feature_supersedes_a_reference_before_its_screen_changes(self):
         text = self.skill("feature")

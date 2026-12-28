@@ -46,13 +46,15 @@ Read what the check printed and act on each kind of problem. Dispatches use the 
 
 ## The look of the screens
 
-A screen can have visual references: named pictures, such as `cart.full.light`, that say how it must look. Many repositories have none, and then this check exits with 0 and asks nothing. Run it after the matrix is green, before the platforms are committed:
+A screen can have visual references: named pictures, such as `cart.full.light`, that say how it must look. Run this check after the matrix is green, before the platforms are committed:
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" .
 ```
 
 It exits with 0 when every look is approved, 1 when one is not, 2 when the references cannot be read: then correct what the message names, wherever it says (a layout file, the `Reference` line of a scenario or `trace/ui/notes.json`), and run it again. When the correction changes what a screen should look like, it is the user's to approve. The labels follow `spec_language`; in Italian they are `approvato`, `da rivedere`, `cambiato` and `manca`.
+
+Many repositories have no references. When the check exits with 0 and says there are none, go on and say nothing about looks, pictures or references to the user.
 
 When it exits with 1:
 
@@ -68,9 +70,15 @@ When it exits with 1:
    Layout: <the layout file of the list>
    ```
 
-   Read `Unclear` in every report, whatever the verdict says, "same" included. When the picture and the words of the layout disagree, ask the user which one holds, correct `spec/ui/<screen>.md` (or the picture, when the user gives a new one), commit it as `spec: look of <screen>`, and have the pair reviewed again. Never choose between picture and words yourself. When a file was missing or could not be read, put that right and have the pair reviewed again. A pair that was not compared is never shown as reviewed. A doubt of the reviewer about a difference is treated like the difference: a note for the user.
+   Read `Unclear` in every report, whatever the verdict says, "same" included. When a file was missing or could not be read, put that right and have the pair reviewed again. A pair that was not compared is never shown as reviewed. A doubt of the reviewer about a difference is treated like the difference: a note for the user. When the picture and the words of the layout disagree, ask the user which one holds; never choose between them yourself. If the picture holds, correct the words; if the user gives a new picture, put it in place; then have the pair reviewed again. If the words hold and there is no new picture, first add to the layout what the picture shows that still holds and the words do not say, with the user's approval, then set the picture aside:
 
-3. **Defects.** Dispatch the platform's agent again with `Implement: none`, `Changed: none`, `Removed: none` and one line `Look: <reference>: <the defects, in the words of the reviewer>` per reference, then run both checks again. After three rounds on the same reference stop correcting: the user decides.
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" . --supersede <reference>
+   ```
+
+   The reference is then reviewed again on every platform, and its earlier approvals lapse: tell the user.
+
+3. **Defects.** Do not send back a defect the agent reported on a `look:` line, or one already visible in the capture approved before (`trace/ui/<platform key>/<reference>.png`) that this change did not ask to alter: it is a note for the user, who accepts it or asks for another attempt. For the others, dispatch the platform's agent again with `Implement: none`, `Changed: none`, `Removed: none` and one line `Look: <reference>: <the defects, in the words of the reviewer>` per reference, then run both checks again. After the first round, review again only the pairs whose capture or reference changed since their last review. After three rounds on the same reference stop correcting and let the user choose: accept it as it is; try again in their words, with the count starting over; change the words or the picture; or stop here, with the work uncommitted, and say so.
 4. **What is left.** Keep each difference that remains for the user, the reviewer's allowed ones and the agent's `look:` notes too. Write them in the language the user talks:
 
    ```bash
@@ -85,7 +93,9 @@ When it exits with 1:
 
    Only then send back what they do not accept: it goes back to step 3 in their words, and show the page again afterwards.
 
-The approved captures are in `trace/ui/` and are committed with the report. An approval can also add a picture to `spec/ui/`: commit it as `spec: look of <screen>`.
+The approved captures are in `trace/ui/` and are committed with the report. Every edit of `spec/` made while following this section, and every picture an approval adds to `spec/ui/`, is committed as `spec: look of <screen>`.
+
+Both checks must exit with 0 right before the commit of the platforms: when a step of this section changed a scenario or the code, run the matrix again.
 
 ## Working branch
 
@@ -138,7 +148,7 @@ Write section titles and scenario keywords in the language set by `spec_language
 
 - A new feature goes in `spec/features/F-<nnn>-<slug>.md`, numbered after the highest existing feature.
 - A change edits the existing feature file. Change the text of a scenario when its behaviour changes; keep its ID.
-- A brand change edits `spec/brand/tokens.json`, or the icons, images and fonts in `spec/brand/assets/`. Besides the four colors the tokens can hold, when the product needs them, more named colors with their `light` and `dark` values, and these groups, in logical units: `"text": {"title": {"size": 28, "weight": 700}}`, `"spacing": {"screen": 16}`, `"corners": {"card": 12}`.
+- A brand change edits `spec/brand/tokens.json`, or the icons, images and fonts in `spec/brand/assets/`. Besides the four colors the tokens can hold, when the product needs them, more named colors with their `light` and `dark` values, and these groups, in logical units: `"text": {"title": {"size": 28, "weight": 700}}`, `"spacing": {"screen": 16}`, `"corners": {"card": 12}`. When it changes what screens with references show, supersede the references that show it, as **References** says.
 - A screen gets a visual reference only when the user wants its look decided, for example because they give a picture of it. See **References** below.
 - A new scenario takes the next free ID. IDs are never reused, including IDs of scenarios deleted in the past. Find the highest ID ever used with:
 
@@ -158,7 +168,7 @@ Write section titles and scenario keywords in the language set by `spec_language
 ```
 
 - The name is `<screen>.<state>.<light or dark>`; the screen is the name of the file. `Platforms` is `all` or a list of platform keys. `Device` is the logical size of the device in the picture.
-- `captured`: a picture shows the look. It is `spec/ui/<screen>/<state>.<mode>.png`, or `<state>.<mode>.<platform key>.png` when a platform has one of its own. `reconstructed`: there is no picture and the words decide.
+- `captured`: a picture shows the look. It is `spec/ui/<screen>/<state>.<mode>.png`, or `<state>.<mode>.<platform key>.png` when a platform has one of its own. A picture is a PNG. `reconstructed`: there is no picture and the words decide.
 - The scenario that brings the app to that state carries the line `- Reference: cart.full.light` (`- Riferimento: ...` in an Italian spec; in any other language keep the word `Reference`). Two scenarios are needed for the light and the dark mode of one state.
 - **When a change alters the look of a screen that has references**, change the words first. Then mark the references it touches, so that nobody follows the old pictures:
 
@@ -167,6 +177,7 @@ Write section titles and scenario keywords in the language set by `spec_language
   ```
 
   Once the user approves the new look, each platform's capture becomes the picture of that platform. Put the scenarios that name those references under `Changed` in the briefs.
+- A brand change does the same for every `captured` reference that shows a changed token or asset, with no words to change unless the layout states the old value. `Changed` can stay `none` there: `Brand: changed` already renews the captures.
 
 Check every scenario before showing it:
 
@@ -185,6 +196,14 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 
 Exit code 1 is expected here, because the new scenarios have no tests yet, and so is `outdated` on a scenario whose text changed; 0 is fine when only the brand changed, or the rules and the screens. Exit code 2 means the spec text must be corrected, for example a malformed heading or a duplicate ID: correct it and run the check again before asking for approval.
 
+When the change touched `spec/ui/`, check the references too:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" .
+```
+
+Exit code 1 is expected here. Correct what exit code 2 names before showing the spec.
+
 ### 4. Approval
 
 Show the user the diff of `spec/` and ask for explicit approval. This is the only confirmation that is always required. After the yes, put the work on its branch as **Working branch** says, then:
@@ -197,6 +216,8 @@ git commit -m "spec: F-<nnn> <title>"
 When only the brand changed, use the message `spec: brand <summary>`.
 
 ### 5. Dispatch the platform agents
+
+When a brief names a reference, a platform without a pack whose contract has no `captures` gets the field first, as step 1 of **The look of the screens** says.
 
 Start one agent per active platform, all in the same message so they run in parallel. The platform list names the agent of each platform. Give each this brief and nothing else:
 
@@ -211,9 +232,9 @@ Brand: changed
 Read: spec/features/<file>, spec/product.md, spec/brand/tokens.json, spec/ui/<screen>.md
 ```
 
-Name `spec/ui/<screen>.md` under `Read` for every screen whose references the scenarios of the brief name, and leave it out when there is none.
+Name `spec/ui/<screen>.md` under `Read` for every screen whose references the scenarios or the `Look` lines of the brief name, and leave it out when there is none.
 
-Include the `Brand: changed` line only when this change edited `spec/brand/`, and then dispatch every active platform, even when its three lists are all `none`. For a brand-only change, leave the feature file out of `Read`. Without a brand change, leave out a platform when all three lists would be `none` for it.
+Include the `Brand: changed` line only when this change edited `spec/brand/`, and then dispatch every active platform, even when its three lists are all `none`. For a brand-only change, leave the feature file out of `Read`. Without a brand change, leave out a platform when all three lists would be `none` for it and it has no `Look` line.
 
 When the change restricts an existing scenario to some platforms with a `Platforms:` line, put its ID under `Removed` in the brief of every platform it no longer applies to, so that agent deletes its test.
 

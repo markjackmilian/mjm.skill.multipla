@@ -53,7 +53,7 @@ Talk to the user in the language `conversation_language` names; when it is not s
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" .
    ```
 
-   When it says that the app has no visual references, leave this out of the answer. Otherwise show the table and explain what is not approved. In Italian the labels are, in the order of the table below, `manca`, `da rivedere` and `cambiato`.
+   When it says that the app has no visual references, say nothing about looks, pictures or references to the user. Otherwise show the table and explain what is not approved. In Italian the labels are, in the order of the table below, `manca`, `da rivedere` and `cambiato`.
 
    | Status | Meaning | Next step |
    |---|---|---|
