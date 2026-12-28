@@ -131,12 +131,13 @@ def is_separator(line: str) -> bool:
 
 
 def is_references_table(table: List[Tuple[int, str]]) -> bool:
-    """A table is the table of references when one of its rows names a reference or a source."""
+    """A table is the table of references when a row of three cells or more starts with a
+    reference name or ends with a source."""
     for _, line in table:
         cells = cells_of(line)
-        if ROW.match(line) or cells[-1] in SOURCES:
-            return True
-        if any(NAME.fullmatch(cell.strip("`")) for cell in cells):
+        if len(cells) < 3:
+            continue
+        if NAME.fullmatch(cells[0].strip("`")) or cells[-1] in SOURCES:
             return True
     return False
 
@@ -202,8 +203,6 @@ def read_page(
     skipped = {number for table in tables for number, _ in table}
     layout = "\n".join(line for number, line in enumerate(lines, 1) if number not in skipped)
     rows = [row for table in tables for row in rows_of(table)]
-    if not rows:
-        raise VisualError("%s holds no reference: a table of references has a row for each one" % where)
     for number, line in rows:
         reference = parse_row(where, number, line, page, layout, known, active)
         if reference.name in references:
@@ -260,9 +259,10 @@ def scenarios_by_reference(
             if not match:
                 continue
             for name in (part.strip().strip("`") for part in match.group(1).split(",")):
-                if name not in known:
+                if name in known:
+                    known[name].append(scenario)
+                elif references or NAME.fullmatch(name):
                     raise VisualError("%s names an unknown reference: %s" % (scenario.id, name))
-                known[name].append(scenario)
     return known
 
 

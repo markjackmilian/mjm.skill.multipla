@@ -361,12 +361,6 @@ class BrokenTablesTest(VisualsTest):
             self.with_references(LAYOUT.replace("| `cart.full.light` | all | 393 x 852 | captured |", row))
             self.broken("spec/ui/cart.md line 7")
 
-    def test_a_layout_with_no_reference_is_reported(self):
-        self.write("spec/ui/cart.md", "# Cart\n\nJust words.\n")
-        self.broken("spec/ui/cart.md holds no reference")
-        self.write("spec/ui/cart.md", "# Cart\n\n| Element | Place |\n|---|---|\n| Title | Top |\n")
-        self.broken("spec/ui/cart.md holds no reference")
-
     def test_a_scenario_naming_a_reference_without_spec_ui_is_reported(self):
         self.write("spec/features/F-001-cart.md", FEATURE)
         self.broken("SC-002 names an unknown reference: cart.full.light")
@@ -413,6 +407,65 @@ class KeptNotesTest(VisualsTest):
         ]:
             self.write("trace/ui/notes.json", content)
             self.broken("trace/ui/notes.json")
+
+
+class LayoutWithoutReferencesTest(VisualsTest):
+    def test_a_layout_without_references_is_valid_and_contributes_nothing(self):
+        self.with_references()
+        self.write("spec/ui/settings.md", "# Settings\n\nJust words.\n")
+        self.write("spec/ui/README.md", "Read me.\n")
+        self.write("spec/ui/tabs.md", "# Tabs\n\n| Reference | Platforms | Device | Source |\n|---|---|---|---|\n")
+        self.capture("ios")
+        code, _ = self.run_script()
+        self.assertEqual(code, 1)
+        self.assertEqual(self.err, "")
+        self.assertEqual(self.statuses(), {"ios": v.TO_REVIEW, "android": v.MISSING})
+
+
+class OrdinaryTablesTest(VisualsTest):
+    def assert_ordinary(self, table):
+        self.with_references(LAYOUT.replace("captured", "reconstructed"), picture=None)
+        self.write("spec/ui/cart.md", self.layout_with(table))
+        self.capture("ios")
+        code, _ = self.run_script()
+        self.assertEqual(code, 1, self.err)
+        self.assertEqual(self.err, "")
+        page = (self.repo / v.PAGE).read_text(encoding="utf-8")
+        for line in table.splitlines():
+            self.assertIn(line, page)
+
+    def layout_with(self, table):
+        return LAYOUT.replace("captured", "reconstructed") + "\n" + table
+
+    def test_a_state_column_with_a_reference_in_the_second_cell_is_text(self):
+        self.assert_ordinary("| State | Reference |\n|---|---|\n| Full | `cart.full.light` |\n")
+
+    def test_a_reference_column_with_a_sentence_is_text(self):
+        self.assert_ordinary("| Reference | What to look at |\n|---|---|\n| `cart.full.light` | the title |\n")
+
+    def test_a_name_of_a_setting_is_text(self):
+        self.assert_ordinary("| Element | Place |\n|---|---|\n| settings.theme.dark | top |\n")
+
+    def test_a_source_word_in_a_two_column_table_is_text(self):
+        self.assert_ordinary("| Payment | Label |\n|---|---|\n| paid | captured |\n")
+
+    def test_a_four_column_table_of_element_identifiers_is_text(self):
+        self.assert_ordinary(
+            "| Element | Place | Side | Style |\n|---|---|---|---|\n| `cart.title` | top | left | bold |\n"
+        )
+
+
+class ScenarioTextTest(VisualsTest):
+    def test_a_reference_line_is_text_in_a_repository_without_references(self):
+        self.write("spec/features/F-001-cart.md", FEATURE.replace("- Reference: cart.full.light", "- Reference: ticket 12"))
+        code, out = self.run_script()
+        self.assertEqual(code, 0, self.err)
+        self.assertIn("no visual references", out)
+
+    def test_an_unknown_name_is_an_error_when_there_are_references(self):
+        self.with_references()
+        self.write("spec/features/F-001-cart.md", FEATURE.replace("- Reference: cart.full.light", "- Reference: ticket 12"))
+        self.broken("SC-002 names an unknown reference: ticket 12")
 
 
 if __name__ == "__main__":
