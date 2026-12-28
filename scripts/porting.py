@@ -459,8 +459,10 @@ def join(repo: Path, port: dict) -> List[str]:
         for raw in content["entries"]:
             if raw.get("withdrawn") is not None:
                 entry = by_id[raw["id"]]
-                entry.update(decision=DROP, reason="%s%s" % (WITHDRAWN_REASON, raw["withdrawn"]))
-                withdrawn.append(entry["id"])
+                # What covered it now stands for nothing the old app does: its scenarios show as named by no entry.
+                was = entry.get("covered_by")
+                entry.update(decision=DROP, reason="%s%s" % (WITHDRAWN_REASON, raw["withdrawn"]), covered_by=[])
+                withdrawn.append(entry["id"] + (" (was covered by %s)" % ", ".join(was) if was else ""))
                 continue
             reading = {name: raw.get(name) for name in READ}
             if raw.get("id") is None:
@@ -1010,6 +1012,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     acts = (args.source is not None or args.pin or args.brief or args.join or args.unignore or args.show
             or args.decide or args.order or args.cover or args.close)
     try:
+        if args.reason is not None and args.decide is None:
+            raise PortError("--reason goes with --decide")
         if args.untouched:
             changed = touched(repo, needed(repo))
             print("changed: %s" % shown(changed) if changed else "the old app is as it was")

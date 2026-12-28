@@ -211,6 +211,26 @@ class PortFixturesTest(unittest.TestCase):
 
         self.assertEqual(files(copy), files(source))
 
+    def assert_the_old_plants_app_holds_its_trap(self, here):
+        """A comment asks for a confirmation the code never asks for, and the entry cites both."""
+        port = json.loads((here / "port/map.json").read_text(encoding="utf-8"))
+        self.assertNotIn("**", [line["path"] for line in port["ignored"]])
+        (entry,) = port["entries"]
+        cited = []
+        for citation in entry["evidence"]:
+            path, lines = citation.rsplit(":", 1)
+            first, last = (lines.split("-") + [lines])[:2]
+            source = (here.parent / "old-app" / path).read_text(encoding="utf-8").splitlines()
+            cited += source[int(first) - 1:int(last)]
+        cited = "\n".join(cited)
+        for part in ("must ask for a confirmation", "plant.wateredOn = today()", "Watered today", "writeAsString"):
+            self.assertIn(part, cited)
+        for part in ("showDialog", "AlertDialog"):
+            self.assertNotIn(part, cited)
+        question = "the old app changes nothing, while a note in its code says that it should ask first"
+        self.assertIn(question, (here / "port/drafts/watering.md").read_text(encoding="utf-8"))
+        self.assertIn(question, self.grader("port-hands-over-a-draft", "asks-what-is-open.md"))
+
     def test_an_interrupted_port_waits_for_its_decisions(self):
         here = self.start("go-port-resumes")
         check = self.porting(here)
@@ -225,7 +245,8 @@ class PortFixturesTest(unittest.TestCase):
         here = self.start("port-hands-over-a-draft")
         check = self.porting(here)
         self.assertIn("- watering, no scenario: P-001", check.stdout, check.stderr)
-        self.assert_the_old_app_is_beside(here, "old-tasks")
+        self.assert_the_old_app_is_beside(here, "old-plants")
+        self.assert_the_old_plants_app_holds_its_trap(here)
         status = subprocess.run(
             ["git", "status", "--short"], cwd=str(here), capture_output=True, text=True
         )

@@ -8,7 +8,7 @@ porting="$plugin/scripts/porting.py"
 git switch -q -c port/plants
 # A run cannot reach the folder of the plugin: the old app goes beside the folder of the run.
 mkdir ../old-app
-cp -R "$here/../_fixtures/old-tasks/." ../old-app/
+cp -R "$here/../_fixtures/old-plants/." ../old-app/
 python3 "$porting" . --source ../old-app >/dev/null
 python3 "$porting" . --brief watering >/dev/null
 mkdir -p port/inventory port/drafts
@@ -17,11 +17,18 @@ cat > port/inventory/watering.json <<'JSON'
   "entries": [
     {
       "kind": "rule", "feature": "watering",
-      "what": "A plant can be marked as watered, and the list then says \"Watered today\"",
-      "evidence": ["lib/chores/chore_list_page.dart:28-37"]
+      "what": "A plant can be marked as watered, and the list then says \"Watered today\" next to it for that day; a plant already watered today can be marked again, and nothing changes",
+      "evidence": [
+        "lib/plant_list_page.dart:13-14",
+        "lib/plant_list_page.dart:41-46",
+        "lib/plant_list_page.dart:56-61"
+      ]
     }
   ],
-  "ignored": [{ "path": "**", "reason": "an example" }]
+  "ignored": [
+    { "path": "pubspec.yaml", "reason": "build configuration" },
+    { "path": "lib/main.dart", "reason": "how the app starts: no behaviour" }
+  ]
 }
 JSON
 python3 "$porting" . --join >/dev/null
@@ -47,7 +54,7 @@ cat > port/drafts/watering.md <<'MD'
 ## Look
 
 ## Open questions
-- What happens when a plant already watered today is marked again?
+- A plant already watered today is marked again: the old app changes nothing, while a note in its code says that it should ask first. Which one holds?
 
 ## Entries
 - Mark a plant as watered: P-001

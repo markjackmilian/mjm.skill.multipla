@@ -279,6 +279,21 @@ class JoinTest(PortCase):
         self.assertEqual(self.entries()["P-002"]["covered_by"], ["SC-002"])
         self.assertIn("to cover again: none", self.join(entry(id="P-001", what="Better words")))
 
+    def test_a_withdrawn_entry_lets_go_of_what_covered_it(self):
+        self.join(entry(), entry(what="Another"))
+        content = self.map()
+        content["entries"][0].update(decision="keep", covered_by=["SC-002", "cart.full.light"])
+        self.write(self.repo, p.MAP, content)
+        out = self.join({"id": "P-001", "withdrawn": "gone"}, {"id": "P-002", "withdrawn": "gone"})
+        self.assertIn("withdrawn: P-001 (was covered by SC-002, cart.full.light), P-002\n", out)
+        self.assertEqual(self.entries()["P-001"]["covered_by"], [])
+
+    def test_a_reason_goes_with_a_decision_only(self):
+        self.join(entry())
+        for words in ((), ("--order", "cart"), ("--untouched",)):
+            with self.subTest(words=words):
+                self.refused(*words, "--reason", "why", says="--reason goes with --decide")
+
     def test_the_check_says_the_order(self):
         self.join(entry(), entry(feature="other"))
         self.assertRegex(self.run_script()[1], r"\nOld app: .*\nOrder: not set\n")

@@ -245,7 +245,7 @@ class PortSkillTest(unittest.TestCase):
     def test_the_table_takes_the_first_line_that_applies(self):
         """The order and the condition of each row: moving or rewording one changes where a port resumes."""
         self.assertEqual(self.table(), [
-            "No `port/map.json`, and a branch of a port",
+            "No `port/map.json`, and a branch of a port other than the current one",
             "`multipla.json` and no `port/map.json`",
             "No `port/map.json`",
             "The check says that the port was closed",
@@ -272,11 +272,17 @@ class PortSkillTest(unittest.TestCase):
         self.assertIn("the rows on the creation hold all the same", start)
         self.assertIn("When both exit with 0 and the last prints nothing, the feature is finished", start)
         self.assertIn("call `/multipla:feature` with the draft, which finishes it", start)
-        self.assertIn("When `git diff port/map.json` shows entries that changed", start)
+        self.assertIn("When `git diff port/map.json` shows entries added or changed", start)
+        self.assertIn("When it shows only what covers them, the links were written", start)
 
     def test_a_change_of_the_old_app_reaches_what_was_built(self):
         text = between(self.text, "**The old app changed after it was read.**", "\n\n")
-        self.assertIn("When it does not, `--pin` is all there is to do.", text)
+        self.assertIn("When it does not, `--pin` records it.", text)
+        self.assertIn(
+            "A new file shows under **Files nobody accounted for** too, whatever the answer: it goes to a reader "
+            "as step 2 says, who cites it or leaves it out with the reason.", text,
+        )
+        self.assertIn("After `--pin`, in either case, commit `port` with that message.", text)
         self.assertIn("an entry that says something new shows under `To cover` again", text)
         self.assertIn("Run `--pin` last", text)
 
@@ -311,6 +317,15 @@ class PortSkillTest(unittest.TestCase):
         closing = self.step(7)
         self.assertIn("When one does not, go back to what it lists", closing)
         self.assertLess(closing.index("When one does not"), closing.index("--close"))
+        self.assertIn("files nobody accounted for go to a reader, as step 2 says", closing)
+
+    def test_a_withdrawn_entry_that_was_covered_is_put_to_the_user(self):
+        step = self.step(6)
+        self.assertIn("entries withdrawn", step)
+        self.assertIn(
+            "When a withdrawn entry was covered, ask whether the new app keeps that behaviour. "
+            "When it does not, it goes to `/multipla:feature` as a change.", step,
+        )
 
     def test_a_check_that_could_not_be_made_is_put_to_the_user(self):
         self.assertIn("**The check says that it could not compare the old app.** The port stays open.", self.text)
@@ -391,12 +406,14 @@ class OtherSkillsTest(unittest.TestCase):
     def test_feature_starts_from_a_draft_and_still_asks_for_approval(self):
         text = between(read("skills", "feature", "SKILL.md"), "**A draft handed over by `/multipla:port`.**", "\n\n")
         self.assertIn(
-            "ask the user its open questions, one at a time, without looking them up again: "
-            "they are what the old app does not settle,", text,
+            "ask the user its open questions, one at a time, without looking them up again, "
+            "because the old app does not settle them; then ask what the checks of step 3 find unclear.", text,
         )
         self.assertIn(
-            "When the spec already holds the scenarios of the draft, the change was interrupted: write nothing "
-            "twice, and finish it as step 1 says of what an interrupted change left.", text,
+            "When the spec already holds scenarios of the draft, the change was interrupted: compare the spec "
+            "with the draft and write only what is missing. When `spec/` has changes that are not committed, "
+            "nobody approved them yet: go on from step 4. Otherwise finish it as step 1 says of what an "
+            "interrupted change left.", text,
         )
         self.assertIn(
             "write the values and copy the files it lists below that line, if any, in `spec/brand/` in step 3", text,
