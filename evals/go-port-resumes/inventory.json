@@ -1,0 +1,125 @@
+{
+  "entries": [
+    {
+      "kind": "screen",
+      "feature": "loans",
+      "what": "The list of what is lent, titled \"Lent\": the thing in bold, then \"to\" and the person; at the bottom two fields, \"Thing\" and \"Who has it\", and a button \"Lend something\"; one state for no loans",
+      "evidence": [
+        "Views/LoansPage.xaml:11-41"
+      ],
+      "differs_by_system": null,
+      "doubt": null,
+      "out_of_scope": null
+    },
+    {
+      "kind": "text",
+      "feature": "loans",
+      "what": "With nothing lent the list says \"Everything you own is at home.\"",
+      "evidence": [
+        "Views/LoansPage.xaml:14"
+      ],
+      "differs_by_system": null,
+      "doubt": null,
+      "out_of_scope": null
+    },
+    {
+      "kind": "rule",
+      "feature": "loans",
+      "what": "The same thing cannot be lent twice, whatever the case and the spaces around it: the app says \"<thing> is already out\"",
+      "evidence": [
+        "ViewModels/LoansViewModel.cs:53-57"
+      ],
+      "differs_by_system": null,
+      "doubt": null,
+      "out_of_scope": null
+    },
+    {
+      "kind": "rule",
+      "feature": "loans",
+      "what": "The person is shown in the late color once more than 21 days have passed",
+      "evidence": [
+        "Converters/LateConverter.cs:9-10"
+      ],
+      "differs_by_system": null,
+      "doubt": null,
+      "out_of_scope": null
+    },
+    {
+      "kind": "rule",
+      "feature": "loans",
+      "what": "A loan is removed with \"It is back\", reached by swiping the row",
+      "evidence": [
+        "Views/LoansPage.xaml:21-23",
+        "ViewModels/LoansViewModel.cs:66-72"
+      ],
+      "differs_by_system": null,
+      "doubt": null,
+      "out_of_scope": null
+    },
+    {
+      "kind": "data",
+      "feature": "loans",
+      "what": "The loans are kept on the device, ordered by the day they were lent when the app opens",
+      "evidence": [
+        "Services/LoanRepository.cs:12-17"
+      ],
+      "differs_by_system": null,
+      "doubt": null,
+      "out_of_scope": null
+    },
+    {
+      "kind": "rule",
+      "feature": "sharing",
+      "what": "Every change is sent to a server, so that every phone of the family shows the same loans",
+      "evidence": [
+        "Services/SyncClient.cs:11-17"
+      ],
+      "differs_by_system": null,
+      "doubt": null,
+      "out_of_scope": "backend: the shared list of the family"
+    },
+    {
+      "kind": "device",
+      "feature": "reminders",
+      "what": "A notification once a day while a loan is late: \"Some loans are late\"",
+      "evidence": [
+        "ViewModels/LoansViewModel.cs:76-79",
+        "Services/Notifications.cs:9-19",
+        "Platforms/Android/Reminder.cs:5-6",
+        "Platforms/iOS/Reminder.cs:5-6"
+      ],
+      "differs_by_system": "at nine in the morning on Android, at six in the evening on iOS",
+      "doubt": "Is the different hour wanted, or should it be the same everywhere?",
+      "out_of_scope": null
+    },
+    {
+      "kind": "brand",
+      "feature": "app",
+      "what": "The main color is #8C3B2A and the late one #C62828",
+      "evidence": [
+        "App.xaml:6-7"
+      ],
+      "differs_by_system": null,
+      "doubt": null,
+      "out_of_scope": null
+    }
+  ],
+  "ignored": [
+    {
+      "path": "*.cs",
+      "reason": "how the app starts: no behaviour"
+    },
+    {
+      "path": "Views/LoansPage.xaml.cs",
+      "reason": "opens the page and loads what is kept"
+    },
+    {
+      "path": "Lent.csproj",
+      "reason": "build configuration"
+    },
+    {
+      "path": "Tests/**",
+      "reason": "tests, read: they say what the rules above say"
+    }
+  ]
+}

@@ -187,6 +187,30 @@ class PortFixturesTest(unittest.TestCase):
         ):
             self.assertIn(fact, grader)
 
+    def porting(self, here, *arguments):
+        script = ROOT / "scripts" / "porting.py"
+        return subprocess.run(
+            [sys.executable, str(script), str(here)] + list(arguments), capture_output=True, text=True
+        )
+
+    def test_an_interrupted_port_waits_for_its_decisions(self):
+        here = self.start("go-port-resumes")
+        check = self.porting(here)
+        self.assertEqual(check.returncode, 1, check.stderr)
+        self.assertIn("- sharing: P-007 (out of scope)", check.stdout)
+        self.assertIn("- reminders: P-008 (doubt)", check.stdout)
+        self.assertNotIn("Files nobody accounted for", check.stdout)
+        self.assertFalse((here / "multipla.json").exists())
+
+    def test_a_port_with_a_draft_is_clean_and_waits_for_its_feature(self):
+        here = self.start("port-hands-over-a-draft")
+        check = self.porting(here)
+        self.assertIn("- watering, no scenario: P-001", check.stdout, check.stderr)
+        status = subprocess.run(
+            ["git", "status", "--short"], cwd=str(here), capture_output=True, text=True
+        )
+        self.assertEqual(status.stdout, "")
+
 
 class CasesTest(unittest.TestCase):
     def test_there_are_cases(self):

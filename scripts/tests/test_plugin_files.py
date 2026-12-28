@@ -349,7 +349,7 @@ class AgentsTest(unittest.TestCase):
 
 
 class SkillsTest(unittest.TestCase):
-    SKILLS = ["init", "status", "feature", "fix"]
+    SKILLS = ["init", "status", "feature", "fix", "port"]
     ENTRY = "go"
     ALL = SKILLS + [ENTRY]
 
@@ -362,7 +362,7 @@ class SkillsTest(unittest.TestCase):
     def test_scripts_are_called_through_the_plugin_root(self):
         for name in self.ALL:
             text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
-            for script in re.findall(r"\S*(?:traceability|scaffold|platforms|visuals)\.py", text):
+            for script in re.findall(r"\S*(?:traceability|scaffold|platforms|visuals|porting)\.py", text):
                 self.assertEqual(
                     script.lstrip('"'),
                     "${CLAUDE_PLUGIN_ROOT}/scripts/" + script.rsplit("/", 1)[-1],

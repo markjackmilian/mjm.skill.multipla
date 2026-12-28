@@ -1,6 +1,6 @@
 ---
 name: go
-description: Use when someone wants to create an app for several platforms, or says what they want in a multipla app repository without naming a command, such as a new behaviour, a change, a bug, how a screen looks, the brand, or how things stand. Looks at the folder and at the request, picks the multipla skill that fits and continues with it.
+description: Use when someone wants to create an app for several platforms, or to rebuild an existing app as native ones, or says what they want in a multipla app repository without naming a command, such as a new behaviour, a change, a bug, how a screen looks, the brand, or how things stand. Looks at the folder and at the request, picks the multipla skill that fits and continues with it.
 ---
 
 # multipla: go
@@ -17,13 +17,14 @@ The one way in. The user says what they want in their own words. You find out wh
 ## 1. Where the repository stands
 
 ```bash
-ls multipla.json multipla-init.md multinative.json 2>/dev/null; git log --oneline -1 -- multipla.json 2>/dev/null
+ls multipla.json multipla-init.md multinative.json port/map.json 2>/dev/null; git log --oneline -1 -- multipla.json 2>/dev/null
 ```
 
 Take the first line that applies:
 
 | What is there | What it means | Continue with |
 |---|---|---|
+| `port/map.json`, with `multipla-init.md` or without a commit of `multipla.json` | A port of an existing app that was interrupted | `multipla:port`, which resumes from it |
 | `multipla-init.md` | A creation that was interrupted | `multipla:init`, which resumes from it |
 | `multipla.json`, and the last command printed no commit | A creation that was interrupted | `multipla:init`, which resumes from it |
 | `multipla.json`, and the last command printed a commit | An app repository | Step 2 |
@@ -32,6 +33,7 @@ Take the first line that applies:
 
 With none of them, the request decides:
 
+- The user has an app that already exists and wants it rebuilt as native apps: continue with `multipla:port`. It checks the folder itself.
 - The user wants to create an app, or describes a product to build: continue with `multipla:init`. It checks the folder itself.
 - Anything else: this is not a multipla repository. Say so, say that an app repository is created in an empty folder, and create nothing.
 
@@ -42,8 +44,10 @@ With none of them, the request decides:
 | wants something the app does not do yet, or wants to change what it does, how a screen looks, its wording or its brand | `multipla:feature` |
 | reports that the app does something wrong: it differs from what it should do, a screen no longer looks as agreed, it stops, it loses something | `multipla:fix` |
 | asks how things stand, what is missing or whether the platforms are aligned | `multipla:status` |
+| wants to go on bringing over the old app, and `port/map.json` is there | `multipla:port` |
 | gave no request at all | `multipla:status`, then ask what they want to do |
 | asks what the app does or what the spec says | No skill: read `spec/` and answer. Change nothing. |
+| wants to bring a whole existing app into this repository, and `port/map.json` is not there | No skill does it: a port starts in an empty folder. Say so, and that single behaviours can be asked for as features. |
 | wants to add or remove a platform | No skill does it yet: the platforms are chosen when the repository is created. Say so and stop. |
 
 **A bug or a change?** The user does not always know, and does not have to. When in doubt between the two, continue with `multipla:fix`: it starts by comparing the report with the spec, and hands over to `multipla:feature` when it is the spec that has to change. Do not read the spec here to settle it.
