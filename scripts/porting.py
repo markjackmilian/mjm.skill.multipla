@@ -17,12 +17,14 @@ was written; --untouched exits with 1 when the old app changed.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime
 import json
+import os
 import re
 import sys
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import old_app
 import platforms as catalog
@@ -40,6 +42,12 @@ KEEP, CHANGE, DROP = "keep", "change", "drop"
 DECISIONS = (KEEP, CHANGE, DROP)
 # What a reader writes about an entry. The rest belongs to the user and to the port.
 READ = ("kind", "feature", "what", "evidence", "differs_by_system", "doubt", "out_of_scope")
+# What a reader's file may hold at the top, and what an entry in it may hold.
+FILE_PARTS = ("entries", "ignored")
+ENTRY_NAMES = frozenset(("id", "withdrawn") + READ)
+WITHDRAWAL_NAMES = frozenset(("id", "withdrawn"))
+# The reason an entry gets when a reader withdraws it.
+WITHDRAWN_REASON = "not in the old app: "
 
 ID = re.compile(r"P-\d{3,}")
 FEATURE = re.compile(r"[a-z][a-z0-9-]*")
@@ -85,7 +93,7 @@ def read_json(path: Path, name: str) -> Optional[dict]:
         return None
     try:
         content = json.loads(path.read_text(encoding="utf-8"))
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         raise PortError("%s is not valid JSON: %s" % (name, error))
     if not isinstance(content, dict):
         raise PortError("%s does not contain a JSON object" % name)
@@ -93,8 +101,21 @@ def read_json(path: Path, name: str) -> Optional[dict]:
 
 
 def write_json(path: Path, content: dict) -> None:
+    """Replace the file whole, or leave it as it was: the bytes are made first, then renamed."""
+    try:
+        data = (json.dumps(content, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise PortError("%s cannot be written as UTF-8: %s" % (path.name, error))
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(content, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    temporary = path.with_name(".%s.%d.tmp" % (path.name, os.getpid()))
+    try:
+        with open(str(temporary), "wb") as out:
+            out.write(data)
+        os.replace(str(temporary), str(path))
+    except BaseException:
+        with contextlib.suppress(OSError):
+            temporary.unlink()
+        raise
 
 
 def text_or_none(value: object) -> bool:
@@ -262,32 +283,90 @@ def brief(repo: Path, port: dict, name: str, folders: List[str]) -> List[str]:
     return ["brief: %s" % path, "%d files, %d lines, %d entries" % (len(files), lines, len(entries))]
 
 
-def read_inventory(path: Path, name: str, old: Path, known: Iterable[str]) -> Tuple[dict, List[str]]:
+def problem_of_text(value: object) -> Optional[str]:
+    """A problem when a text in the reading cannot be written as UTF-8, such as a lone surrogate."""
+    try:
+        json.dumps(value, ensure_ascii=False).encode("utf-8")
+    except (UnicodeEncodeError, RecursionError):
+        return "a text cannot be written as UTF-8: it has a lone surrogate or is nested too deeply"
+    return None
+
+
+def problems_of_names(content: dict, allowed: frozenset, where: str) -> List[str]:
+    return ["%s: unknown name %r" % (where, key) for key in content if key not in allowed]
+
+
+def problems_of_file(content: dict, name: str) -> List[str]:
+    """What is wrong with the top of a reader's file, before its entries are looked at."""
+    problems = problems_of_names(content, frozenset(FILE_PARTS), name)
+    if not any(part in content for part in FILE_PARTS):
+        problems.append("%s: needs entries, ignored or both" % name)
+    for part in FILE_PARTS:
+        if not isinstance(content.setdefault(part, []), list):
+            problems.append("%s: %s must be a list" % (name, part))
+    return problems
+
+
+def problems_of_withdrawal(entry: dict, where: str) -> List[str]:
+    if entry.get("id") is None or not text_or_none(entry["withdrawn"]):
+        return ["%s: an entry is withdrawn by its ID, with the reason" % where]
+    return []
+
+
+def problems_of_entry(entry: object, where: str, old: Path, known: Dict[str, dict]) -> List[str]:
+    """What is wrong with one entry of a reader's file."""
+    if not isinstance(entry, dict):
+        return ["%s is not a JSON object" % where]
+    withdrawn = entry.get("withdrawn") is not None
+    problems = problems_of_names(entry, WITHDRAWAL_NAMES if withdrawn else ENTRY_NAMES, where)
+    identity = entry.get("id")
+    if identity is not None and not (isinstance(identity, str) and ID.fullmatch(identity)):
+        problems.append("%s: id must be a string such as P-012: %r" % (where, identity))
+    elif identity is not None and identity not in known:
+        problems.append("%s: %r is not in the map" % (where, identity))
+    problem = problem_of_text(entry)
+    if problem is not None:
+        problems.append("%s: %s" % (where, problem))
+    if withdrawn:
+        return problems + problems_of_withdrawal(entry, where)
+    found = problems_of_reading(entry)
+    if not found:
+        cited = (old_app.problem_of_citation(old, citation) for citation in entry["evidence"])
+        found = [problem for problem in cited if problem]
+    return problems + ["%s: %s" % (where, problem) for problem in found]
+
+
+def read_inventory(path: Path, name: str, old: Path, known: Dict[str, dict]) -> Tuple[dict, List[str]]:
     """One file of a reader, with everything that is wrong with it."""
     content = read_json(path, name) or {}
-    problems = []
-    for part in ("entries", "ignored"):
-        if not isinstance(content.setdefault(part, []), list):
-            return content, ["%s: %s must be a list" % (name, part)]
+    problems = problems_of_file(content, name)
+    if problems:
+        return content, problems
     for line in content["ignored"]:
         problems += ["%s: %s" % (name, problem) for problem in problems_of_exclusion(line)]
+        problem = problem_of_text(line)
+        if problem is not None:
+            problems.append("%s: an ignored line %s" % (name, problem))
     for index, entry in enumerate(content["entries"]):
-        where = "%s: entries[%d]" % (name, index)
-        if not isinstance(entry, dict):
-            problems.append("%s is not a JSON object" % where)
-            continue
-        if entry.get("id") is not None and entry["id"] not in known:
-            problems.append("%s: %r is not in the map" % (where, entry["id"]))
-        if entry.get("withdrawn") is not None:
-            if entry.get("id") is None or not text_or_none(entry["withdrawn"]):
-                problems.append("%s: an entry is withdrawn by its ID, with the reason" % where)
-            continue
-        found = problems_of_reading(entry)
-        if not found:
-            cited = (old_app.problem_of_citation(old, citation) for citation in entry["evidence"])
-            found = [problem for problem in cited if problem]
-        problems += ["%s: %s" % (where, problem) for problem in found]
+        problems += problems_of_entry(entry, "%s: entries[%d]" % (name, index), old, known)
     return content, problems
+
+
+def problems_of_repeats(content: dict, name: str, seen: set) -> List[str]:
+    """An ID comes once per join: a correction or a withdrawal, from any file."""
+    problems = []
+    for index, entry in enumerate(content["entries"]):
+        identity = entry.get("id") if isinstance(entry, dict) else None
+        if not isinstance(identity, str):
+            continue
+        if identity in seen:
+            problems.append("%s: entries[%d]: %s comes twice in one join" % (name, index, identity))
+        seen.add(identity)
+    return problems
+
+
+def is_withdrawn(entry: dict) -> bool:
+    return entry.get("decision") == DROP and str(entry.get("reason") or "").startswith(WITHDRAWN_REASON)
 
 
 def join(repo: Path, port: dict) -> List[str]:
@@ -300,12 +379,14 @@ def join(repo: Path, port: dict) -> List[str]:
     if changed:
         raise PortError("the old app changed while it was read: %s" % shown(changed))
     by_id = {entry["id"]: entry for entry in port["entries"]}
-    contents, problems = [], []
+    contents, problems, seen = [], [], set()
     for path in paths:
         name = path.relative_to(repo).as_posix()
         content, wrong = read_inventory(path, name, old, by_id)
         contents.append(content)
         problems += wrong
+        if not wrong:
+            problems += problems_of_repeats(content, name, seen)
     if problems:
         raise PortError("nothing was joined:\n- %s" % "\n- ".join(problems))
     added, corrected, reopened, withdrawn = [], [], [], []
@@ -316,12 +397,15 @@ def join(repo: Path, port: dict) -> List[str]:
         for raw in content["entries"]:
             if raw.get("withdrawn") is not None:
                 entry = by_id[raw["id"]]
-                entry.update(decision=DROP, reason="not in the old app: %s" % raw["withdrawn"])
+                entry.update(decision=DROP, reason="%s%s" % (WITHDRAWN_REASON, raw["withdrawn"]))
                 withdrawn.append(entry["id"])
                 continue
             reading = {name: raw.get(name) for name in READ}
             if raw.get("id") is None:
-                if any({name: entry.get(name) for name in READ} == reading for entry in port["entries"]):
+                if any(
+                    not is_withdrawn(entry) and {name: entry.get(name) for name in READ} == reading
+                    for entry in port["entries"]
+                ):
                     continue  # An interrupted join took it in already.
                 number = max([int(known[2:]) for known in by_id] or [0]) + 1
                 entry = dict({"id": "P-%03d" % number}, **reading)

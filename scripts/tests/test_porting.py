@@ -238,5 +238,76 @@ class JoinTest(PortCase):
         self.refused("--join", says="nothing to join")
 
 
+    def test_the_map_is_replaced_whole_or_not_at_all(self):
+        self.join(entry())
+        before = (self.repo / p.MAP).read_bytes()
+        self.done("--brief", "cart")
+        self.inventory(entry(what="Better words"))
+        with mock.patch.object(p.os, "replace", side_effect=OSError("disk full")):
+            code, out = self.run_script("--join")
+        self.assertEqual(code, 2, out)
+        self.assertIn("disk full", self.err)
+        self.assertEqual((self.repo / p.MAP).read_bytes(), before)
+        self.assertTrue((self.repo / "port/inventory/cart.json").is_file())
+        self.assertEqual(list((self.repo / p.PORT).glob(".*.tmp")), [])
+
+    def test_a_text_that_cannot_be_encoded_is_not_written(self):
+        with self.assertRaises(p.PortError):
+            p.write_json(self.repo / "odd.json", {"what": "bad \ud800"})
+        self.assertFalse((self.repo / "odd.json").exists())
+
+    def test_a_text_that_cannot_be_written_is_refused_at_the_join(self):
+        self.done("--brief", "cart")
+        self.inventory(entry(what="bad \ud800"), ignored=[{"path": "x", "reason": "bad \ud800"}])
+        before = (self.repo / p.MAP).read_bytes()
+        self.refused("--join", says="nothing was joined")
+        self.assertIn("UTF-8", self.err)
+        self.assertNotIn("Traceback", self.err)
+        self.assertEqual((self.repo / p.MAP).read_bytes(), before)
+
+    def test_an_id_is_a_string_such_as_P_012(self):
+        self.done("--brief", "cart")
+        self.inventory(entry(id=["P-001"]), {"id": {"a": 1}, "withdrawn": "x"})
+        self.refused("--join", says="nothing was joined")
+        self.assertIn("id must be a string such as P-012", self.err)
+        self.assertNotIn("Traceback", self.err)
+
+    def test_a_file_nested_too_deeply_is_not_valid_json(self):
+        self.done("--brief", "cart")
+        self.write(self.repo, "port/inventory/cart.json", "[" * 100000 + "]" * 100000)
+        self.refused("--join", says="is not valid JSON")
+
+    def test_a_name_nobody_reads_is_refused(self):
+        self.done("--brief", "cart")
+        for content, word in (
+            ({}, "entries"),
+            ({"entires": []}, "entires"),
+            ({"entries": [entry(doubts="Twice?")]}, "doubts"),
+        ):
+            with self.subTest(content=content):
+                self.write(self.repo, "port/inventory/cart.json", content)
+                self.refused("--join", says=word)
+                self.assertTrue((self.repo / "port/inventory/cart.json").is_file())
+        self.inventory()
+        self.assertIn("added: none", self.done("--join"))
+
+    def test_an_id_comes_once_per_join(self):
+        self.join(entry())
+        self.done("--brief", "cart")
+        self.inventory(entry(id="P-001", what="A"), entry(id="P-001", what="B"))
+        self.refused("--join", says="P-001")
+        self.inventory(entry(id="P-001", what="A"), {"id": "P-001", "withdrawn": "x"})
+        self.refused("--join", says="P-001")
+        self.inventory(entry(id="P-001", what="A"))
+        self.write(self.repo, "port/inventory/other.json", {"entries": [{"id": "P-001", "withdrawn": "x"}]})
+        self.refused("--join", says="P-001")
+
+    def test_a_withdrawn_entry_is_not_found_again(self):
+        self.join(entry())
+        self.join({"id": "P-001", "withdrawn": "it is only in a comment"})
+        self.assertIn("added: P-002", self.join(entry()))
+        self.assertEqual(self.entries()["P-002"]["decision"], None)
+
+
 if __name__ == "__main__":
     unittest.main()
