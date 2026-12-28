@@ -36,6 +36,8 @@ FAMILIES = {"mobile": "Mobile", "desktop": "Desktop", "web": "Web"}
 
 # The agent of every platform that has no pack.
 GENERIC_AGENT = "platform"
+# Compares a capture with its visual reference. It belongs to no platform.
+REVIEWER_AGENT = "ui-reviewer"
 
 # What init reads for a platform that has no pack.
 CONTRACT_GUIDE = ROOT / "skills" / "init" / "without-a-pack.md"

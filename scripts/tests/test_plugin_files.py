@@ -121,6 +121,18 @@ class AgentsTest(unittest.TestCase):
         for name in self.REPORT_HEADINGS:
             self.assertIn("- `Platform`:", self.agent(name), name)
 
+    def test_the_reviewer_reads_pictures_and_the_spec_and_changes_nothing(self):
+        fields = frontmatter(ROOT / "agents" / (p.REVIEWER_AGENT + ".md"))
+        self.assertEqual(fields["name"], p.REVIEWER_AGENT)
+        self.assertEqual(fields["tools"], "Read, Glob")
+        text = self.agent(p.REVIEWER_AGENT)
+        self.assertIn("no code, no picture of another platform, no other capture", text)
+        self.assertIn("Everything else is a defect", text)
+        self.assertIn("Never invent a difference", text)
+        self.assertIn("The user does.", text)
+        for label in ["`Picture`", "`Capture`", "`Layout`", "- Verdict:", "- Defects:", "- Allowed:"]:
+            self.assertIn(label, text, label)
+
     def test_the_work_cycle_is_the_same_for_every_agent(self):
         """A pack changes how a platform is built, never how a scenario is handled."""
         sentences = [
