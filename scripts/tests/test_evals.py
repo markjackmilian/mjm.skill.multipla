@@ -247,6 +247,11 @@ class PortFixturesTest(unittest.TestCase):
         self.assertIn("- watering, no scenario: P-001", check.stdout, check.stderr)
         self.assert_the_old_app_is_beside(here, "old-plants")
         self.assert_the_old_plants_app_holds_its_trap(here)
+        self.assertIn("\nOrder: watering\n", check.stdout)
+        self.assertIn(
+            "## Look\nNo references: the only platform is a command line, and takes no look from the old app.\n",
+            (here / "port/drafts/watering.md").read_text(encoding="utf-8"),
+        )
         status = subprocess.run(
             ["git", "status", "--short"], cwd=str(here), capture_output=True, text=True
         )

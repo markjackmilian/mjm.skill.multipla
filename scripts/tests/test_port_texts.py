@@ -255,11 +255,21 @@ class PortSkillTest(unittest.TestCase):
             "`multipla-init.md`, or `multipla.json` that was never committed",
             "No `multipla.json`",
             "`port/map.json` that was never committed",
-            "A file in `port/drafts/` that is not committed, or lacks one of its parts",
+            "A file in `port/drafts/` that is not committed, or lacks one of its headings",
             "A file in `port/drafts/` whose scenarios the spec does not hold",
             "A file in `port/drafts/` whose scenarios the spec holds",
             "Anything else",
         ])
+
+    def test_feature_asks_the_open_questions_of_a_draft(self):
+        self.assertIn("Step 6, from the call of `/multipla:feature`, also when questions are still open: it asks them |",
+                      self.text)
+        step = self.step(6)
+        self.assertIn(
+            "A draft with open questions, or with nothing under `Look` because there is no picture, is ready: "
+            "`/multipla:feature` asks the questions, so do not ask them here.", step,
+        )
+        self.assertLess(step.index('git commit -m "chore: draft of <feature>"'), step.index("so do not ask them here."))
 
     def test_resuming_looks_at_the_folder_the_branches_and_the_commits(self):
         start = between(self.text, "## Where to start", "## Steps")
@@ -279,7 +289,7 @@ class PortSkillTest(unittest.TestCase):
         text = between(self.text, "**The old app changed after it was read.**", "\n\n")
         self.assertIn("When it does not, `--pin` records it.", text)
         self.assertIn(
-            "A new file shows under **Files nobody accounted for** too, whatever the answer: it goes to a reader "
+            "A new file that no left-out line covers shows under **Files nobody accounted for** too, whatever the answer: it goes to a reader "
             "as step 2 says, who cites it or leaves it out with the reason.", text,
         )
         self.assertIn("After `--pin`, in either case, commit `port` with that message.", text)
@@ -324,7 +334,7 @@ class PortSkillTest(unittest.TestCase):
         self.assertIn("entries withdrawn", step)
         self.assertIn(
             "When a withdrawn entry was covered, ask whether the new app keeps that behaviour. "
-            "When it does not, it goes to `/multipla:feature` as a change.", step,
+            "When it does not, commit `port` first, as above, then take it to `/multipla:feature` as a change.", step,
         )
 
     def test_a_check_that_could_not_be_made_is_put_to_the_user(self):

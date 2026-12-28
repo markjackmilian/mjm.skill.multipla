@@ -33,6 +33,7 @@ cat > port/inventory/watering.json <<'JSON'
 JSON
 python3 "$porting" . --join >/dev/null
 python3 "$porting" . --decide keep watering >/dev/null
+python3 "$porting" . --order watering >/dev/null
 cat > port/drafts/watering.md <<'MD'
 # Draft: Watering
 
@@ -52,6 +53,7 @@ cat > port/drafts/watering.md <<'MD'
 - Then: `plants.watered` next to "Basil" says "Watered today"
 
 ## Look
+No references: the only platform is a command line, and takes no look from the old app.
 
 ## Open questions
 - A plant already watered today is marked again: the old app changes nothing, while a note in its code says that it should ask first. Which one holds?

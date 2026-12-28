@@ -52,8 +52,8 @@ When `port/map.json` is there, run the check of the map too. While the app is be
 | `multipla-init.md`, or `multipla.json` that was never committed | Step 5, from the call of `/multipla:init` |
 | No `multipla.json` | Step 4 |
 | `port/map.json` that was never committed | Step 5, after `/multipla:init` has closed, from the first point that is not done |
-| A file in `port/drafts/` that is not committed, or lacks one of its parts | Step 6: complete the draft, then hand it over |
-| A file in `port/drafts/` whose scenarios the spec does not hold | Step 6, from the call of `/multipla:feature` |
+| A file in `port/drafts/` that is not committed, or lacks one of its headings | Step 6: complete the draft, then hand it over |
+| A file in `port/drafts/` whose scenarios the spec does not hold | Step 6, from the call of `/multipla:feature`, also when questions are still open: it asks them |
 | A file in `port/drafts/` whose scenarios the spec holds | Run the first two checks of step 7, and `git status --short -- . ':!port'`. When both exit with 0 and the last prints nothing, the feature is finished: step 6, from the links. If not, it was interrupted: call `/multipla:feature` with the draft, which finishes it |
 | Anything else | Step 6 with the next feature, or step 7 when none is left |
 
@@ -61,7 +61,7 @@ When you resume, tell the user in two lines what is done and what comes next. Wh
 
 **The old app is not on this machine.** Ask where it is and give the folder with `--source`. A feature whose draft is ready can be finished without it.
 
-**The old app changed after it was read.** The check lists the files, with the entries that cite them. Tell the user what those entries say and ask whether the port follows the change. When it does not, `--pin` records it. When it does, have the features concerned studied again, as in step 6. A feature not built yet follows in its turn. For one already brought over, an entry that says something new shows under `To cover` again: commit `port` first, with the message `chore: inventory of the old app`, because `/multipla:feature` starts from a clean repository, then take it there as a change, in the user's words, and link it when that has closed. A new file shows under **Files nobody accounted for** too, whatever the answer: it goes to a reader as step 2 says, who cites it or leaves it out with the reason. Run `--pin` last: it records the state the port follows, and removes the list. After `--pin`, in either case, commit `port` with that message.
+**The old app changed after it was read.** The check lists the files, with the entries that cite them. Tell the user what those entries say and ask whether the port follows the change. When it does not, `--pin` records it. When it does, have the features concerned studied again, as in step 6. A feature not built yet follows in its turn. For one already brought over, an entry that says something new shows under `To cover` again: commit `port` first, with the message `chore: inventory of the old app`, because `/multipla:feature` starts from a clean repository, then take it there as a change, in the user's words, and link it when that has closed. A new file that no left-out line covers shows under **Files nobody accounted for** too, whatever the answer: it goes to a reader as step 2 says, who cites it or leaves it out with the reason. Run `--pin` last: it records the state the port follows, and removes the list. After `--pin`, in either case, commit `port` with that message.
 
 **The check says that it could not compare the old app.** The port stays open. Ask the user whether they changed the app since it was read. When they did not, `--pin` records it as it is now; when they did, have the features they changed studied again first.
 
@@ -209,7 +209,7 @@ When it has closed:
 
 Take the features in their order. A feature whose entries are all dropped needs nothing. The entries of the feature `app` that are not brand are studied with the first feature, as an area of their own, and go into the draft of the first feature that needs them. Look at them with `--show app` before each draft. What is left after the last feature gets a draft of its own.
 
-**Study it.** Run `--brief <feature>` and start one `multipla:reader` with the brief of step 2, `Task: study` in place of `Task: inventory`, and `Start from` and `Write` with the name of the feature. When references of this feature are `reconstructed`, add the line `Describe: <their screens>`. Join what it wrote. Tell the user what changed: entries **to decide again**, new ones without a decision, entries withdrawn, and corrections to something they had decided on. Ask what each needs, then write the decisions. When a withdrawn entry was covered, ask whether the new app keeps that behaviour. When it does not, it goes to `/multipla:feature` as a change.
+**Study it.** Run `--brief <feature>` and start one `multipla:reader` with the brief of step 2, `Task: study` in place of `Task: inventory`, and `Start from` and `Write` with the name of the feature. When references of this feature are `reconstructed`, add the line `Describe: <their screens>`. Join what it wrote. Tell the user what changed: entries **to decide again**, new ones without a decision, entries withdrawn, and corrections to something they had decided on. Ask what each needs, then write the decisions. When a withdrawn entry was covered, ask whether the new app keeps that behaviour. When it does not, commit `port` first, as above, then take it to `/multipla:feature` as a change.
 
 **A brand value the study found**, such as a color nobody had seen, goes in the draft: `Brand: changed` below the title, then one line per value, as `colors.badge: #C62828 in light, #FF8A80 in dark`, or per file to copy, with its path in `port/references/assets/`, where you put it. Ask for the right to reuse a file before you copy it, as in step 4. `/multipla:feature` writes it in `spec/brand/`. Tell the user that the looks approved so far are reviewed again.
 
@@ -241,6 +241,8 @@ Take the features in their order. A feature whose entries are all dropped needs 
 ```bash
 git add port && git commit -m "chore: draft of <feature>"
 ```
+
+A draft with open questions, or with nothing under `Look` because there is no picture, is ready: `/multipla:feature` asks the questions, so do not ask them here.
 
 It asks what is open, gets the spec approved, has it built, has the looks approved and commits. It stays on the branch it finds.
 
