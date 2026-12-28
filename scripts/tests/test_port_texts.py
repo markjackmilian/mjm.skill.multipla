@@ -228,6 +228,43 @@ class OtherSkillsTest(unittest.TestCase):
         self.assertIn("When it says that the port was closed, say nothing about it", text)
         self.assertIn("8. Change nothing.", text)
 
+    def test_feature_sends_the_brand_line_of_a_draft_to_every_platform(self):
+        text = read("skills", "feature", "SKILL.md")
+        self.assertIn(
+            "Include the `Brand: changed` line only when this change edited `spec/brand/` or the draft of a port "
+            "says `Brand: changed`, and then dispatch every active platform, even when its three lists are all `none`.",
+            text,
+        )
+
+    def test_init_keeps_what_the_port_put_in_its_notes(self):
+        text = read("skills", "init", "SKILL.md")
+        self.assertIn(
+            "Whenever you write the file again, keep its first line, the proposals not asked yet and the brand values.",
+            text,
+        )
+
+    def test_feature_adds_to_a_screen_the_draft_extends_and_keeps_the_brief_clean(self):
+        text = between(read("skills", "feature", "SKILL.md"), "**A draft handed over by `/multipla:port`.**", "\n\n")
+        self.assertIn(
+            "write each layout of `Look` in `spec/ui/`, adding its words and rows when the file of the screen is "
+            "already there, and copy its pictures there",
+            text,
+        )
+        self.assertIn("nothing in the spec or in the brief of a platform agent names the old app or `port/`", text)
+
+    def test_feature_looks_up_the_old_app_while_the_drafts_hold_a_file(self):
+        text = between(read("skills", "feature", "SKILL.md"), "Collect all questions", "\n\n")
+        self.assertIn("While `port/drafts/` holds a file, look up each spec question", text)
+
+    def test_status_reports_what_stays_open_and_what_could_not_be_checked(self):
+        text = read("skills", "status", "SKILL.md")
+        self.assertIn("Exit code 1 means that something is open: tell the user", text)
+        self.assertIn(
+            "then anything else the check reports as open, such as files nobody accounted for or an old app that changed",
+            text,
+        )
+        self.assertIn("say that the old app itself could not be checked, and give the rest", text)
+
     def test_an_app_repository_sends_a_port_to_the_entry_skill(self):
         self.assertIn("going on with the port of an old app", read("templates", "repo", "CLAUDE.md"))
 
