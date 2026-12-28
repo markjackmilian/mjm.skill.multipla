@@ -73,6 +73,10 @@ class PlatformTemplatesTest(unittest.TestCase):
             self.assertIn(helpers[0].name, conventions, key)
             self.assertIn("`build/captures/`", conventions, key)
 
+    def test_the_first_android_screen_stays_clear_of_the_system_bars(self):
+        activity = s.TEMPLATES / "android/app/src/main/java/__PACKAGE_PATH__/MainActivity.kt"
+        self.assertIn("safeDrawingPadding()", activity.read_text(encoding="utf-8"))
+
 
 class PlaceholdersTest(unittest.TestCase):
     def test_templates_use_only_known_placeholders(self):
