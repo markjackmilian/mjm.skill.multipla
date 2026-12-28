@@ -45,7 +45,7 @@ The plugin was first called `multinative`. The design and the plan in `docs/supe
 
 Every skill, agent and template exists to uphold these. A change that weakens one needs the maintainer's explicit yes.
 
-1. **Spec first.** No production code changes without a scenario or a brand token that asks for it.
+1. **Spec first.** No production code changes without a scenario, a visual reference or a brand token that asks for it.
 2. **Isolated agents.** A platform agent reads `multipla.json`, `spec/` and its own folder. It never reads another platform's code.
 3. **Ambiguity is settled in the spec.** An agent that finds an unclear point returns the question. The answer is written in the spec, so it holds for every platform.
 4. **Done means aligned.** Every scenario has a passing test on every platform it applies to, and every visual reference is approved on every platform it applies to.

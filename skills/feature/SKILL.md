@@ -9,7 +9,7 @@ Add or change behaviour, the look of a screen or the brand, by editing the funct
 
 ## Rules
 
-1. **Spec first.** No production code changes without a scenario or a brand token that asks for it.
+1. **Spec first.** No production code changes without a scenario, a visual reference or a brand token that asks for it.
 2. **Isolated agents.** Each platform agent reads the spec and its own folder only. Never paste one platform's code or decisions into another agent's brief.
 3. **Ambiguity is settled in the spec.** When an agent asks a question, the answer goes into the spec and applies to every platform.
 4. **Done means aligned.** The traceability check must exit with 0, and so must the check of **The look of the screens**.

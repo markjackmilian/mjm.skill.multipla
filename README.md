@@ -89,7 +89,7 @@ A pass counts only for the code and the text it was obtained with. When a file o
 
 Five rules hold everything together:
 
-1. **Spec first.** No code change without a scenario or a brand token that asks for it.
+1. **Spec first.** No code change without a scenario, a visual reference or a brand token that asks for it.
 2. **Isolated agents.** Each platform agent reads `multipla.json`, the spec and its own folder, never another platform's code.
 3. **Ambiguity is settled in the spec.** An agent that finds an unclear point returns a question instead of choosing, and the answer applies to every platform.
 4. **Done means aligned.** Every scenario has a passing test on every platform it applies to, and every visual reference is approved on every platform it applies to.

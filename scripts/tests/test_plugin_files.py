@@ -701,6 +701,12 @@ class SkillsTest(unittest.TestCase):
     def skill(self, name):
         return (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
 
+    def test_a_reference_is_a_reason_to_change_code(self):
+        """The first invariant names all three reasons, wherever it is written."""
+        reasons = "without a scenario, a visual reference or a brand token that asks for it"
+        for path in ("skills/feature/SKILL.md", "README.md", ".claude/CLAUDE.md"):
+            self.assertIn(reasons, (ROOT / path).read_text(encoding="utf-8"), path)
+
     def test_no_skill_names_a_platform(self):
         """Platforms come from the catalog, so adding one changes no skill."""
         words = [platform.key for platform in p.CATALOG] + [platform.agent for platform in p.CATALOG]
