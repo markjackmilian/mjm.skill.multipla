@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0-android;net8.0-ios</TargetFrameworks>
+    <UseMaui>true</UseMaui>
+    <ApplicationTitle>Lent</ApplicationTitle>
+    <ApplicationId>com.example.lent</ApplicationId>
+  </PropertyGroup>
+</Project>

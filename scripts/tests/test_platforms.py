@@ -84,7 +84,8 @@ class PacksTest(unittest.TestCase):
 
     def test_every_agent_template_and_guide_belongs_to_a_pack(self):
         keys = {platform.key for platform in p.CATALOG}
-        agents = {platform.agent for platform in p.CATALOG} | {p.GENERIC_AGENT, p.REVIEWER_AGENT}
+        agents = {platform.agent for platform in p.CATALOG}
+        agents |= {p.GENERIC_AGENT, p.REVIEWER_AGENT, p.READER_AGENT}
         self.assertEqual({path.stem for path in (ROOT / "agents").glob("*.md")}, agents)
         templates = {path.name for path in (ROOT / "templates").iterdir() if path.is_dir()}
         self.assertEqual(templates - {"spec", "repo"}, keys)

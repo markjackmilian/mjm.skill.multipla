@@ -1,0 +1,13 @@
+name: chores
+description: The chores of one household.
+version: 1.4.0
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  path_provider: ^2.1.0
+flutter:
+  assets:
+    - assets/config/limits.json
+    - assets/icons/broom.svg

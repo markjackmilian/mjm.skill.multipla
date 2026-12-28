@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
+import os
 import re
 import shutil
 import subprocess
@@ -62,6 +64,29 @@ class FixtureTest(unittest.TestCase):
         self.assertFalse((FIXTURE / "trace").exists())
 
 
+class PortFixturesTest(unittest.TestCase):
+    """The folders the cases on a port start from."""
+
+    def start(self, case):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        here = Path(folder.name).resolve()
+        run = subprocess.run(
+            ["bash", str(EVALS / case / "fixture.sh")], cwd=str(here), capture_output=True, text=True
+        )
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        return here
+
+    def test_a_reader_finds_its_brief(self):
+        for case, name in (("reader-finds-the-hidden-rules", "old-tasks"), ("reader-meets-a-backend", "old-loans")):
+            here = self.start(case)
+            brief = json.loads((here / "new/port/.brief/app.json").read_text(encoding="utf-8"))
+            source = EVALS / "_fixtures" / name
+            files = [path.relative_to(source).as_posix() for path in source.rglob("*") if path.is_file()]
+            self.assertEqual(brief["files"], sorted(files), case)
+            self.assertEqual(brief["entries"], [])
+
+
 class CasesTest(unittest.TestCase):
     def test_there_are_cases(self):
         self.assertGreaterEqual(len(cases()), 5)
@@ -94,6 +119,7 @@ class CasesTest(unittest.TestCase):
             script = re.search(r"(?m)^\s+scaffold_script: (\S+)$", text)
             self.assertIsNotNone(script, case.name)
             self.assertTrue((case / script.group(1)).is_file(), case.name)
+            self.assertTrue(os.access(str(case / script.group(1)), os.X_OK), case.name)
 
     def test_results_are_not_committed(self):
         self.assertIn("results/", (EVALS / ".gitignore").read_text(encoding="utf-8").split())

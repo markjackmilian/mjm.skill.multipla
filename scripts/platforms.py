@@ -38,6 +38,8 @@ FAMILIES = {"mobile": "Mobile", "desktop": "Desktop", "web": "Web"}
 GENERIC_AGENT = "platform"
 # Compares a capture with its visual reference. It belongs to no platform.
 REVIEWER_AGENT = "ui-reviewer"
+# Reads the old app of a port. It belongs to no platform, and no other agent sees that app.
+READER_AGENT = "reader"
 
 # What init reads for a platform that has no pack.
 CONTRACT_GUIDE = ROOT / "skills" / "init" / "without-a-pack.md"
