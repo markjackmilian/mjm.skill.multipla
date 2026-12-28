@@ -212,6 +212,16 @@ class SkillsTest(unittest.TestCase):
         self.assertIn("before the spec changes again", passage)
         self.assertIn("Never record a scenario its agent did not report as `pass`", passage)
 
+    def test_fix_writes_the_rule_a_spec_gap_decides(self):
+        """A scenario alone leaves the Rules of the feature silent on what was decided."""
+        text = self.skill("fix")
+        step = text[text.index("### 3. Regression scenario"):text.index("### 4. Dispatch")]
+        self.assertIn("also write what was decided among the rules of the feature", step)
+        self.assertIn("When a rule already there says otherwise, change that rule", step)
+        self.assertIn("What the rule says beyond the regression scenario gets a scenario of its own", step)
+        reports = text[text.index("### 5. Handle the reports"):text.index("### 6. Check and commit")]
+        self.assertIn("write the answer into the spec, the rule as well as the scenario", reports)
+
     def skill(self, name):
         return (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
 

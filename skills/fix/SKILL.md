@@ -99,6 +99,8 @@ git log -p --all -- spec/features | grep -oE "SC-[0-9]{3}" | sort -u | tail -n 1
 
 The scenario reproduces the report exactly: the same starting data, the same steps, and the expected result. It must fail on the affected platform today. Use `### SC-<nnn> <title>`, backticked identifiers and concrete test data. Say what the user does in words that hold on every platform, such as "choose", "enter" and "open", not "tap", "click" or "swipe".
 
+For a spec gap, also write what was decided among the rules of the feature, the first section of its file: one line that holds for every case, not only for the data of the scenario. When a rule already there says otherwise, change that rule instead of adding a second one. What the rule says beyond the regression scenario gets a scenario of its own, also when the user adds it while approving: a rule without a scenario is checked on no platform. A platform bug contradicts what the spec already says, so it needs no new rule.
+
 If the bug is about something that exists on some platforms only, add the line `- Platforms: <platform key>` with the keys of those platforms (`- Piattaforme: ...` in an Italian spec; in any other language keep the word `Platforms`).
 
 Check that the spec can be read:
@@ -149,7 +151,7 @@ Give it the scenarios of the brief that the report lists as `pass`, and leave ou
 
 Collect all questions, settle them in the spec, then dispatch again.
 
-- **Spec questions**: ask the user, write the answer into the spec, commit `spec: clarify SC-<nnn>`, and dispatch every active platform the scenario applies to again with the ID under `Changed`.
+- **Spec questions**: ask the user, write the answer into the spec, the rule as well as the scenario, commit `spec: clarify SC-<nnn>`, and dispatch every active platform the scenario applies to again with the ID under `Changed`.
 - **Stopped**: show the user the scenario, what the agent tried and the failure. Decide together: clarify the spec and dispatch again with the ID under `Changed`, or stop here, leaving the work uncommitted, and report the bug as not fixed.
 - **Toolchain failure** (a `toolchain:` line under `Stopped`): show the user the failure and wait until it is resolved, then dispatch that platform again with the same brief.
 - **Not reproduced**: if the agent of the platform where the bug was seen says the scenario does not reproduce it, the bug is not fixed. Ask the user for the missing detail, go back to step 3 and write a scenario that reproduces it: correct the one you just added, or add a new one when an existing scenario was right. Then dispatch again. Never commit a fix or report a bug as fixed unless its test failed first on the platform where it was seen.
