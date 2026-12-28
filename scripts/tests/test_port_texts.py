@@ -15,7 +15,7 @@ import test_plugin_files as texts  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 FRAMEWORKS = re.compile(
-    r"flutter|dart\b|xamarin|maui|react|ionic|cordova|capacitor|titanium|unity|qt\b|electron|xaml", re.I
+    r"\b(?:flutter|dart|xamarin|maui|react|ionic|cordova|capacitor|titanium|unity|qt|electron|xaml)\b", re.I
 )
 
 
@@ -52,10 +52,59 @@ class ReaderTest(unittest.TestCase):
 
     def test_it_trusts_the_list_of_files(self):
         self.assertIn("Trust the list of files, not your own search", self.text)
-        self.assertIn("Every file of the list ends up either cited by an entry or ignored.", self.text)
+        self.assertIn("For `inventory`, every file of the list ends up either cited by an entry or ignored.", self.text)
+
+    def test_the_whole_list_is_for_the_inventory(self):
+        self.assertIn("For `inventory`, go through every file of the list.", self.text)
+        self.assertNotIn("Go through every file of the list.", self.text)
+        self.assertIn("For `study` and `question`, start from the lines the entries cite", self.text)
+        self.assertIn("follow the code from there", self.text)
+        self.assertIn("use the list to find what else could bear on the point", self.text)
+        self.assertIn("do not read the whole app again.", self.text)
+
+    def test_what_no_code_reaches_is_a_doubt_or_a_report_line(self):
+        self.assertIn(
+            "what no other code reaches is not something the app does; it is an entry with a doubt, "
+            "or a line of the report when nobody would miss it.",
+            self.text,
+        )
+
+    def test_existing_data_is_what_old_copies_left(self):
+        self.assertIn(
+            "`existing data` is the data old copies of the app left on people's devices and the steps "
+            "that bring an old form to a new one",
+            self.text,
+        )
+        self.assertIn(
+            "what the app saves, keeps and forgets from one launch to the next is an ordinary `data` or `rule` entry",
+            self.text,
+        )
+
+    def test_a_doubt_is_one_question_the_owner_can_answer(self):
+        self.assertIn(
+            "a question for the owner of the app, when the code does not settle it",
+            self.text,
+        )
+        self.assertIn(
+            "Say it as one question, in words of the product, whose answer changes what the new app does; "
+            "a remark that asks nothing goes in `what` or in the report.",
+            self.text,
+        )
+
+    def test_a_file_that_is_not_text_is_cited_by_its_path_alone(self):
+        self.assertNotIn("A picture or a font is cited by its path alone.", self.text)
+        self.assertIn(
+            "A file that is not text, such as a photo or a font, is cited by its path alone; "
+            "a picture written as text, such as an SVG, needs its lines like code.",
+            self.text,
+        )
 
     def test_it_never_guesses(self):
         self.assertIn("**Never guess**: what you did not find in the code is not an entry.", self.text)
+
+    def test_it_does_not_choose_and_it_stops_on_a_question(self):
+        self.assertIn("Do not say what you would choose.", self.text)
+        self.assertIn("Read nothing else of the new app", self.text)
 
     def test_its_entries_are_the_ones_the_map_takes(self):
         entry = between(self.text, "## An entry", "## The tasks")
@@ -82,6 +131,10 @@ class ReaderTest(unittest.TestCase):
         for path in [ROOT / "agents" / "reader.md"] + sorted((ROOT / "skills" / "port").glob("*.md")):
             self.assertEqual(FRAMEWORKS.findall(path.read_text(encoding="utf-8")), [], path.name)
 
+    def test_a_framework_name_matches_as_a_word_only(self):
+        self.assertEqual(FRAMEWORKS.findall("a reaction, a reactor, a dartboard, a quality"), [])
+        self.assertEqual(FRAMEWORKS.findall("Flutter, Dart, MAUI or React"), ["Flutter", "Dart", "MAUI", "React"])
+
 
 class AskingTest(unittest.TestCase):
     def test_the_old_app_suggests_and_the_user_answers(self):
@@ -90,6 +143,21 @@ class AskingTest(unittest.TestCase):
         self.assertIn("Never pass the answer to a platform agent yourself", text)
         self.assertLess(text.index("--brief"), text.index("Task: question"))
         self.assertLess(text.index("Task: question"), text.index("--untouched"))
+
+    def test_the_brief_names_the_features_the_map_has(self):
+        text = read("skills", "port", "ask-the-old-app.md")
+        self.assertIn("Features: <the features the map has>", text)
+
+    def test_after_the_source_the_brief_is_written_again(self):
+        text = read("skills", "port", "ask-the-old-app.md")
+        self.assertIn(
+            "When you give the folder with `--source`, run the `--brief` command again, so the state of the old app is remembered.",
+            text,
+        )
+
+    def test_a_question_the_old_app_does_not_answer_stops_on_the_user(self):
+        text = read("skills", "port", "ask-the-old-app.md")
+        self.assertIn("When it exits with 1, stop and show the user the files it names.", text)
 
     def test_the_platform_agents_never_hear_of_the_old_app(self):
         for name in texts.AgentsTest.REPORT_HEADINGS:

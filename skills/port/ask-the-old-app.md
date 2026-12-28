@@ -8,7 +8,7 @@ How an open point is looked up in the old app while a port is open. `/multipla:p
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/porting.py" . --brief <feature of the map>
    ```
 
-   When it exits with 2 because the old app is not on this machine, ask the user where it is and give the folder with `--source`. If they do not have it here, put the point to the user without it.
+   When it exits with 2 because the old app is not on this machine, ask the user where it is and give the folder with `--source`. When you give the folder with `--source`, run the `--brief` command again, so the state of the old app is remembered. If they do not have it here, put the point to the user without it.
 
 2. Start one `multipla:reader` agent with this brief and nothing else. Several questions go to one agent, one `Question` line each:
 
@@ -16,6 +16,7 @@ How an open point is looked up in the old app while a port is open. `/multipla:p
    Old app: <the path in port/.source>
    Repository: <absolute path>
    Task: question
+   Features: <the features the map has>
    Start from: <absolute path>/port/.brief/<feature of the map>.json
    Write: none
    Language: <conversation language>

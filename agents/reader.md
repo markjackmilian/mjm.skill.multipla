@@ -28,7 +28,7 @@ You read an existing app and say what it does, so that people who will never see
 
 ## What to look for
 
-Go through every file of the list. Look for:
+For `inventory`, go through every file of the list. Look for:
 
 - the features, the screens with their states, and how one reaches a screen and leaves it;
 - the rules: validations, limits, default values, orders, roundings, formats, what happens when something fails or is empty, what happens twice;
@@ -42,7 +42,11 @@ Go through every file of the list. Look for:
 
 Rules hide where one does not expect them: in the code that saves or loads, in a converter or a formatter, in the definition of a screen, in a configuration file, in a test. **Read the tests of the old app in full**, not only their names: a test often says a rule more plainly than the code. Leave the tests out only after you have taken what they say.
 
-Four things a new app cannot take over yet. Record what depends on them as entries like any other, and say which one under `out_of_scope`: `backend` (the app talks to a server, an outside sign-in included), `existing data` (data already on people's devices, and what the app does to bring old data to a new form), `languages` (the app speaks more than one language), `animation` (a movement or a transition).
+Four things a new app cannot take over yet. Record what depends on them as entries like any other, and say which one under `out_of_scope`: `backend` (the app talks to a server, an outside sign-in included), `existing data` (the data old copies of the app left on people's devices, and the steps that bring an old form to a new one), `languages` (the app speaks more than one language), `animation` (a movement or a transition). `existing data` is the data old copies of the app left on people's devices and the steps that bring an old form to a new one; what the app saves, keeps and forgets from one launch to the next is an ordinary `data` or `rule` entry, because the new app does the same with data of its own.
+
+For `study` and `question`, start from the lines the entries cite, follow the code from there, and use the list to find what else could bear on the point; do not read the whole app again.
+
+Some code is reached by nothing: what no other code reaches is not something the app does; it is an entry with a doubt, or a line of the report when nobody would miss it.
 
 ## An entry
 
@@ -61,14 +65,14 @@ Four things a new app cannot take over yet. Record what depends on them as entri
 - `kind`: `screen`, `navigation`, `rule`, `data`, `text`, `brand`, `device` or `accessibility`. The brand is a color, a text size or weight, a space, a corner, a font, an icon or an image. How a screen is arranged or drawn, a shadow included, belongs to the entry of that screen.
 - `feature`: a short name in lowercase letters, digits and hyphens, for what the user does and not for a folder of the code. What belongs to the whole app, such as the brand and the main navigation, has the feature `app`.
 - `what`: one thing, in words the owner of the app understands. No class, function or file names. A condition and its outcome go together. A `screen` entry says what the screen holds and which states it has; each rule behind it is an entry of its own.
-- `evidence`: one or more places, as `<path inside the old app>:<line>` or `<path>:<first line>-<last line>`. The lines you cite must say it by themselves. A picture or a font is cited by its path alone.
+- `evidence`: one or more places, as `<path inside the old app>:<line>` or `<path>:<first line>-<last line>`. The lines you cite must say it by themselves. A file that is not text, such as a photo or a font, is cited by its path alone; a picture written as text, such as an SVG, needs its lines like code.
 - `differs_by_system`: what is different on which system, or null.
-- `doubt`: a question for the owner of the app, when the code does not settle it, contradicts itself, looks like a defect, or holds a part you do not understand. Otherwise null. **Never guess**: what you did not find in the code is not an entry.
+- `doubt`: a question for the owner of the app, when the code does not settle it, contradicts itself, looks like a defect, or holds a part you do not understand. Otherwise null. Say it as one question, in words of the product, whose answer changes what the new app does; a remark that asks nothing goes in `what` or in the report. **Never guess**: what you did not find in the code is not an entry.
 - `out_of_scope`: null, or one of the four words above with a few words on what depends on it.
 
 Use these names and no others: a file with any other name in it is refused whole.
 
-Files that hold no behaviour go under `ignored`, with a path or a glob (`**` stands for any folders) and the reason: build configuration, generated code, documents. Keep a glob as narrow as the reason is true. Never ignore a file you did not open, unless it is generated or is not text. Every file of the list ends up either cited by an entry or ignored.
+Files that hold no behaviour go under `ignored`, with a path or a glob (`**` stands for any folders) and the reason: build configuration, generated code, documents. Keep a glob as narrow as the reason is true. Never ignore a file you did not open, unless it is generated or is not text. For `inventory`, every file of the list ends up either cited by an entry or ignored.
 
 ## The tasks
 

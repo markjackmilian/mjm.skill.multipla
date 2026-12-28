@@ -16,7 +16,7 @@
         <DataTemplate>
           <SwipeView>
             <SwipeView.RightItems>
-              <SwipeItem Text="It is back" Command="{Binding ReturnCommand}" />
+              <SwipeItem Text="It is back" Command="{Binding ReturnCommand}" CommandParameter="{Binding .}" />
             </SwipeView.RightItems>
             <HorizontalStackLayout Spacing="8">
               <Label Text="{Binding Thing}" FontAttributes="Bold" />
@@ -27,6 +27,10 @@
         </DataTemplate>
       </CollectionView.ItemTemplate>
     </CollectionView>
-    <Button Grid.Row="1" Text="Lend something" Command="{Binding LendCommand}" />
+    <VerticalStackLayout Grid.Row="1">
+      <Entry Placeholder="Thing" Text="{Binding NewThing}" />
+      <Entry Placeholder="Who has it" Text="{Binding NewPerson}" />
+      <Button Text="Lend something" Command="{Binding LendCommand}" />
+    </VerticalStackLayout>
   </Grid>
 </ContentPage>

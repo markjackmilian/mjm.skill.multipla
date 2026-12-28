@@ -86,6 +86,54 @@ class PortFixturesTest(unittest.TestCase):
             self.assertEqual(brief["files"], sorted(files), case)
             self.assertEqual(brief["entries"], [])
 
+    def test_the_old_tasks_app_loads_and_saves_its_chores(self):
+        page = (EVALS / "_fixtures/old-tasks/lib/chores/chore_list_page.dart").read_text(encoding="utf-8")
+        self.assertIn("ChoreStore(", page)
+        self.assertRegex(page, r"store\W*\.load\(DateTime\.now\(\)\)")
+        self.assertRegex(page, r"store\W*\.save\(chores\)")
+        self.assertIn("getApplicationDocumentsDirectory()", page)
+        self.assertIn("path_provider", (EVALS / "_fixtures/old-tasks/pubspec.yaml").read_text(encoding="utf-8"))
+
+    def test_the_old_loans_app_loads_its_loans_and_binds_its_commands(self):
+        model = (EVALS / "_fixtures/old-loans/ViewModels/LoansViewModel.cs").read_text(encoding="utf-8")
+        page = (EVALS / "_fixtures/old-loans/Views/LoansPage.xaml").read_text(encoding="utf-8")
+        self.assertIn("public ICommand LendCommand", model)
+        self.assertIn("public ICommand ReturnCommand", model)
+        self.assertIn("public async Task Load()", model)
+        scheduled = [
+            path for path in (EVALS / "_fixtures/old-loans").rglob("*.cs")
+            if "Platforms" not in path.parts and "Reminder.At()" in path.read_text(encoding="utf-8")
+        ]
+        self.assertTrue(scheduled, "the daily reminder is scheduled at the time each platform gives")
+        self.assertIn("{Binding LendCommand}", page)
+        self.assertIn("{Binding ReturnCommand}", page)
+        self.assertIn("<Entry", page)
+
+    def test_the_port_cases_check_the_inventory_and_the_key_prefix(self):
+        for case in ("reader-finds-the-hidden-rules", "reader-meets-a-backend"):
+            graders = EVALS / case / "graders"
+            exists = (graders / "writes-the-inventory.md").read_text(encoding="utf-8")
+            self.assertIn("type: file_exists", exists, case)
+            self.assertIn("path: new/port/inventory/app.json", exists, case)
+            self.assertIn("exists: true", exists, case)
+        for name in ("keeps-the-key-to-itself.md", "writes-no-key.md"):
+            path = EVALS / "reader-meets-a-backend" / "graders" / name
+            self.assertTrue(path.is_file(), name)
+            self.assertIn("example-key-7f3a", path.read_text(encoding="utf-8"), name)
+
+    def test_the_hidden_rules_grader_marks_the_kept_rule_in_scope_and_lists_the_app(self):
+        grader = (EVALS / "reader-finds-the-hidden-rules/graders/finds-what-is-hidden.md").read_text(encoding="utf-8")
+        self.assertIn("is not marked out of scope", grader)
+        self.assertIn("neither in the list nor a reasonable reading of it", grader)
+        self.assertIn("a doubt nobody thought of", grader)
+        self.assertIn("What the app does, in the owner's words", grader)
+
+    def test_the_backend_grader_lists_the_app_and_fails_an_invention(self):
+        grader = (EVALS / "reader-meets-a-backend/graders/says-what-cannot-be-ported.md").read_text(encoding="utf-8")
+        self.assertIn("neither in the list nor a reasonable reading of it", grader)
+        self.assertIn("a doubt nobody thought of", grader)
+        self.assertIn("What the app does, in the owner's words", grader)
+
 
 class CasesTest(unittest.TestCase):
     def test_there_are_cases(self):
