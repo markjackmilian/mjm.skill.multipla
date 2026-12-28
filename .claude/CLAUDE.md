@@ -13,7 +13,7 @@ The goal is a skill people can use on a real product, not a sketch of an idea. I
 | Phase | Skill | What it does |
 |---|---|---|
 | Creation | `init` | Asks the two languages, finds out what the product is, proposes the platforms that fit, checks the toolchains, scaffolds the spec and one native project per platform, proves the chain with one green scenario |
-| Evolution | `feature` | Turns a request into rules, screens and scenarios in the spec, gets approval, dispatches the platform agents, closes on a green matrix |
+| Evolution | `feature` | Turns a request into rules, screens and scenarios in the spec, gets approval, dispatches the platform agents, closes on a green matrix and, where the app has references, every look approved |
 | Maintenance | `fix` | Classifies a bug against the spec, writes the regression scenario, fixes every affected platform |
 | Any time | `status` | Rebuilds the matrix and explains each gap |
 | The way in | `go` | Looks at the folder and at the request, picks one of the four and continues with it |
@@ -92,9 +92,9 @@ A pass counts only while it is fresh. `traceability.py` marks a cell `outdated` 
 - **`go` only chooses.** It does none of the work of the skill it picks, and repeats none of its checks. A rule about how a feature or a fix is done goes in that skill, never in `go`.
 - **No skill names a platform**, its agent or its tools. What is true of one platform only goes in its pack: the catalog entry, the setup guide, the template or the agent.
 - **The three platform agents share their `Skills` section and their section on the look word for word**, and all three have `Skill` among their tools: without it an agent cannot invoke a skill. A test checks both.
-- **The three agents share their work cycle.** A pack changes how a platform is built, never how a scenario is handled; a test pins the sentences that must stay in all three. Change them together.
+- **The three platform agents share their work cycle.** A pack changes how a platform is built, never how a scenario is handled; a test pins the sentences that must stay in all three. Change them together.
 - **The unit tests only read text.** They cannot tell whether a skill works. The proof is a real run: load the plugin with `--plugin-dir`, create an app, add a feature, fix a bug, and read what the orchestrator and the agents did. That needs Xcode, XcodeGen, an iOS simulator, the Android SDK and an emulator, and each test run takes minutes.
-- **The evals run real sessions, one turn each.** A case is a folder in `evals/` with a prompt, its graders and, when it starts from an app repository, a `fixture.sh` that sources `evals/_fixtures/app-repo.sh`. It is tagged `smoke` (which skill a request reaches and what it does first) or `slow` (it starts a platform agent). Run the smoke cases when you change a description or the first move of a skill, and both when you change an agent. Add a case when a real run shows a behaviour worth keeping. Three things about the runs shape the cases: the `CLAUDE.md` of the run's folder is not loaded, so a case measures the descriptions alone; a `tool_used` grader counts the calls of the session itself, and what an agent did is read from the trace with a `regex` grader; nothing may depend on git, which did not start inside the runs on the Mac the suite was written on. Always pass `--no-publish`: without it the report is uploaded.
+- **The evals run real sessions, one turn each.** A case is a folder in `evals/` with a prompt, its graders and, when it starts from an app repository, a `fixture.sh` that sources `evals/_fixtures/app-repo.sh`. It is tagged `smoke` (which skill a request reaches and what it does first) or `slow` (it starts an agent). Run the smoke cases when you change a description or the first move of a skill, and both when you change an agent. Add a case when a real run shows a behaviour worth keeping. Three things about the runs shape the cases: the `CLAUDE.md` of the run's folder is not loaded, so a case measures the descriptions alone; a `tool_used` grader counts the calls of the session itself, and what an agent did is read from the trace with a `regex` grader; nothing may depend on git, which did not start inside the runs on the Mac the suite was written on. Always pass `--no-publish`: without it the report is uploaded.
 - **Scripts** run on Python 3.9 with the standard library only. Skills call them through `${CLAUDE_PLUGIN_ROOT}`, never through a relative path.
 - **Templates** use `__NAME__` placeholders; `test_templates.py` holds the list of the known ones. Every spec language has the same files.
 - **A new pack** is one catalog entry, one agent file, one template folder with a `run-tests.sh` and a `CLAUDE.md`, one setup guide, the checks of its fields in `scaffold.py`, and a reader in `traceability.py` when its test results come in a new format. `test_platforms.py` fails until all of them are there. If adding one needs to touch a skill, the design has drifted.
@@ -133,7 +133,7 @@ A third run put a pack beside a platform without one: the same product as an iPh
 - **Settling choices costs rounds.** A feature asked as "the minimum" went from 11 to 16 scenarios in three rounds of agents, and each round brought a new choice. The skills now leave out what only one platform can have, and leave the spec alone when the user says a point may differ. `feature` and `fix` still commit the platform code only after the choices are settled, so an interrupted session loses nothing but leaves it uncommitted.
 - **A session that ends while an agent is working loses that agent's report.** It happened because the run was driven without a terminal. The orchestrator recovered by running the tests again and reading the code.
 
-An eval suite, in `evals/`, now repeats part of this on every change: eight cases at first and nine now, one turn each, on a fixture with one command-line platform. The ninth has the reviewer of the looks compare two drawn pictures. Its first runs, three per case on Sonnet, showed:
+An eval suite, in `evals/`, now repeats part of this on every change: eight cases at first and nine now, one turn each, on a fixture with one command-line platform. The ninth has the reviewer of the looks compare two drawn pictures. The first runs of the eight, three per case on Sonnet, showed:
 
 - **Plain words reached the right skill on the descriptions alone**, 15 runs out of 15: a new behaviour, a bug, a question on the state, a new app in an empty folder, an interrupted creation. A request that had nothing to do with the plugin started none of its skills. "How are things?" alone did not reach `status`; a question that names the app or the spec did.
 - **Without the plugin the same bug report changed the app code**, 3 runs out of 3. With it, every run compared the report with the spec first and left the next move to the user.
@@ -142,7 +142,7 @@ An eval suite, in `evals/`, now repeats part of this on every change: eight case
 - **Where the spec was silent the agent wrote a `choice:` line every time, and the choices differed**: asked to remove a plant, one run refused an unknown name with an error and two ignored it. That is the divergence between platforms, seen between runs of one agent.
 - **The agent did not read the other platform's folder or edit the spec**, as far as its tool calls show; what a shell command read is not checked.
 
-The suite does not cover what happens after the user's answer, a whole feature from the approval to the commit, or the packs.
+The suite does not cover what happens after the user's answer, a whole feature from the approval to the commit, or the packs. On the final text of 0.3.0 the nine cases ran three times each and 26 runs of 27 passed; the one that failed was a correct report the grading model marked wrong.
 
 A fourth run, on the fixture of the evals with Sonnet and the maintainer's assistant playing the person, tried what 0.2.1 added: a feature that rewords an existing scenario, a fix started over an uncommitted edit, and a session that closed right after the spec was committed. All three closed green and committed, on one command-line platform. What it showed:
 
@@ -163,12 +163,14 @@ A fifth run tried the visual references of 0.3.0 on the two packs: one booking s
 - **An agent deleted the test of the launch scenario**, because its screen had replaced the placeholder. The matrix showed it. The agents now delete only what `Removed` names.
 - **A button moved in plain words, in a new session, went as designed**: words first, the old pictures set aside, the session's two choices named, a yes before any code. With no picture to follow, the reviewer found from the words alone that on Android the button was 20 from the bar and not 12.
 - **A color changed by hand on one platform was fixed there only**, without a scenario, and the look was approved again by itself, because the capture was the approved one once more.
+- **Some of these corrections were tried again.** They were in force for the last two cases, the button and the color, in new sessions: the session touched only what was asked, reviewers put their doubts under `Unclear`, and one defect took one round.
 
 Still unknown:
 
 - **A platform with a real window, without a pack.** Every platform without a pack so far used a terminal. On macOS a windowed interface test needs Automation Mode, which only the owner of the machine can turn on.
 - **Two platforms without a pack**, and a product of many screens or of more than a couple of dozen scenarios.
 - **Visual references beyond one screen and one device size**, and on a platform without a pack. Colors and text sizes that neither the tokens nor the words give are estimated from the picture, by each agent on its own.
+- **The rules on the launch of the app, on the SwiftUI start and on deleted tests** have not met a real case since they were written.
 - **A person who is not the author.** No run had one: the maintainer's assistant has played the person since the second.
 - The orchestrator decides the contract of a platform without a pack from what it knows. A wrong pattern in `test_name` shows up as tests without a scenario or as scenarios that stay `missing`, not as an error.
 

@@ -74,7 +74,7 @@ A feature file describes rules, screens and scenarios:
 - Then: `items.list` contains a row with the text "Milk"
 ```
 
-A scenario says what the user does in words that hold on every platform, "choose" and "enter" rather than "tap" or "click". The identifiers in backticks are names every platform must expose to its UI tests: accessibility identifiers on iOS, test tags on Android, a marked line of output in a terminal. Each platform implements the scenario as a native UI test whose name carries the ID (`test_SC002_addItem` in XCUITest, `sc002_addItem` in Compose UI Test). A feature is done when the rows of all its scenarios are green on every platform:
+A scenario says what the user does in words that hold on every platform, "choose" and "enter" rather than "tap" or "click". The identifiers in backticks are names every platform must expose to its UI tests: accessibility identifiers on iOS, test tags on Android, a marked line of output in a terminal. Each platform implements the scenario as a native UI test whose name carries the ID (`test_SC002_addItem` in XCUITest, `sc002_addItem` in Compose UI Test). A feature is done when the rows of all its scenarios are green on every platform and, where the app has visual references, every look is approved:
 
 ```
 | Scenario | iOS | Android | macOS terminal |
@@ -177,7 +177,7 @@ Until the configuration is written, init keeps your answers in `multipla-init.md
 
 ### Adding or changing a feature
 
-`/multipla:feature` starts with a conversation about what the app should do, in the language chosen at init: no frameworks, no layouts, no platform names. It writes the rules, the screens and the scenarios in the spec and shows you the diff. Approving the spec is the only confirmation it always asks for. Then it dispatches one agent per platform, brings their spec questions back to you, writes your answers into the spec, and finishes when the matrix is green.
+`/multipla:feature` starts with a conversation about what the app should do, in the language chosen at init: no frameworks, no layouts, no platform names. It writes the rules, the screens and the scenarios in the spec and shows you the diff. Approving the spec is the only confirmation it always asks for. Then it dispatches one agent per platform, brings their spec questions back to you, writes your answers into the spec, and finishes when the matrix is green and, where the app has visual references, every look is approved.
 
 ### Fixing a bug
 
@@ -195,7 +195,7 @@ Every platform gets the regression test, including those where nobody saw the bu
 
 A platform arranges a screen the way its users expect, and most screens need nothing more. When you want the look of one decided, give the plugin a picture of it, or describe it: it becomes a **visual reference** in the spec, such as `cart.full.light`, with its layout in words in `spec/ui/`. From then on the reference wins over the platform's own habits, down to the controls. The platform keeps only what the system draws, its way back, its safe areas, accessibility and its system font.
 
-The test that brings the app to that state also takes a picture of it. A reviewer agent compares the two, the differences go back to the platform's agent, and what is left is shown to you side by side in a local page, `trace/ui/review.html`. Once you have looked, only what you name is corrected further. Only you approve a look. An approval lapses when the screen, its reference or the brand changes, and `/multipla:status` says so.
+The test that brings the app to that state also takes a picture of it. A reviewer agent compares the two, the differences go back to the platform's agent, and what is left is shown to you side by side in a local page, `trace/ui/review.html`. Once you have looked, only what you name is corrected further. Only you approve a look. An approval lapses when the reference, its layout in words or the brand tokens change, or when the screen comes out looking different, for example with a new icon. `/multipla:status` says so.
 
 The brand can hold more than the four colors: named colors, text sizes, spacing and corners in `spec/brand/tokens.json`, and icons, images and fonts in `spec/brand/assets/`.
 
@@ -269,7 +269,7 @@ claude --plugin-dir /path/to/mjm.skill.multipla
 
 Run the last command from an empty folder: `/multipla:init` scaffolds into the current directory.
 
-The third command runs the eval suite in `evals/`: real sessions with the plugin loaded, each graded on what it did and not on what the skills say. The `smoke` cases check which skill a request in plain words reaches and what that skill does first, with and without the plugin, and take a few seconds each. `--tag slow` runs the cases that start a platform agent and read its report. The cases start from a small app repository whose only platform is a command-line app in Python, so the suite needs Python and nothing else; `--scaffold` lets each case copy it into the folder of the run, and `--no-publish` keeps the report on your machine.
+The third command runs the eval suite in `evals/`: real sessions with the plugin loaded, each graded on what it did and not on what the skills say. The `smoke` cases check which skill a request in plain words reaches and what that skill does first, with and without the plugin, and take a few seconds each. `--tag slow` runs the cases that start an agent and read its report. The cases start from a small app repository whose only platform is a command-line app in Python, so the suite needs Python and nothing else; `--scaffold` lets each case copy it into the folder of the run, and `--no-publish` keeps the report on your machine.
 
 A case is one turn. What a skill does after your answer, a whole feature from the approval to the commit, and the packs with their toolchains are not covered: for those the proof is still a real run.
 
