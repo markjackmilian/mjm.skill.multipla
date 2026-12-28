@@ -105,13 +105,13 @@ When it exits with 1:
 **Setting a picture aside.** When a picture no longer says how the screen must look and the user gives no new one, the words take its place. In this order:
 
 1. With the user's approval, add to the layout what the picture shows that still holds and the words do not say. When the brand changes, that is everything the picture shows apart from the changed values, such as measures, corners, sizes and order. When the spec itself is still to be approved, that approval is enough.
-2. Set the picture aside:
+2. Set the picture aside. First commit the pictures of single platforms that are not committed yet, or keep a copy outside `spec/`: the command deletes them.
 
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" . --supersede <reference>
    ```
 
-   It takes several references at once. It exits with 1 because looks are not approved now, not because it failed. The shared picture stays as `<state>.<mode>.superseded.png`, which nobody follows, and the pictures of single platforms are deleted.
+   It takes several references at once. It exits with 1 because looks are not approved now, not because it failed. The shared picture stays as `<state>.<mode>.superseded.png`, which nobody follows.
 
 The reference is then reviewed again on every platform, and its earlier approvals lapse: tell the user. Once they approve the new look, each platform's capture becomes the picture of that platform.
 

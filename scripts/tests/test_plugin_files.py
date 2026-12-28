@@ -486,7 +486,9 @@ class SkillsTest(unittest.TestCase):
         section = self.shared("## The look of the screens", "\n## Working branch")
         self.assertIn(
             "When the brand changes, that is everything the picture shows apart from the changed values", section)
-        self.assertIn("no words to change unless the layout states the old value", text)
+        self.assertIn("Where the layout states the old value, correct it; what else the words need is in that "
+                      "procedure", text)
+        self.assertNotIn("no words to change", text)
         self.assertIn("`Brand: changed` already renews the captures", text)
 
     def test_a_defect_is_filtered_before_it_goes_back_to_the_agent(self):
@@ -530,6 +532,10 @@ class SkillsTest(unittest.TestCase):
         self.assertIn(words, aside)
         self.assertIn("With the user's approval", aside)
         self.assertLess(aside.index(words), aside.index('visuals.py" . --supersede <reference>'))
+        kept = ("First commit the pictures of single platforms that are not committed yet, or keep a copy "
+                "outside `spec/`: the command deletes them")
+        self.assertIn(kept, aside)
+        self.assertLess(aside.index(kept), aside.index('visuals.py" . --supersede <reference>'))
         self.assertIn("reviewed again on every platform", aside)
         self.assertIn("earlier approvals lapse: tell the user", aside)
 
