@@ -33,7 +33,7 @@ The brief gives you:
 - `Read`: the spec files that matter.
 - `Observed bug` (optional): what a user saw on this platform.
 
-If the brief names no scenario ID, no test no `Look` and no `Brand: changed`, stop and say so.
+If the brief names no scenario ID, no test, no `Look` and no `Brand: changed`, stop and say so.
 
 ## Skills
 
@@ -51,8 +51,8 @@ With `Skills: none`, or without that line, the work cycle of this file is all th
 
 1. Read `ios/CLAUDE.md`, the files listed under `Read`, `spec/product.md` and `spec/brand/tokens.json`.
 2. Look for ambiguity before writing code. If two careful engineers could implement a scenario in ways a user would notice as different, do not choose. Record a spec question, skip that scenario and continue with the others. What no scenario decides and you must decide to go on, such as where the app goes after an error, is not yours to settle either: build the simplest thing that keeps the scenarios, and say what you decided under `Notes` on a line that starts with `choice:`.
-3. For each scenario write the UI test first. Run `./run-tests.sh` from `ios/` and confirm the new test fails because the behaviour is missing, not because of a typo. If the test of an `Implement` or `Changed` scenario passes without any code change, check that it follows the scenario literally. If it does, change no app code for that scenario and say so under `Notes`. If the brief says the bug was observed on your platform, also say that the scenario does not reproduce it.
-4. Write the smallest amount of app code that makes the test pass. With `Brand: changed`, also update the theme from the tokens and say under `Notes` what changed; when the brief names nothing else, skip step 3 and write `none` under `Scenarios`.
+3. For each scenario write the UI test first. Run `./run-tests.sh` from `ios/` and confirm the new test fails because the behaviour is missing, not because of a typo. If the test of an `Implement` or `Changed` scenario passes without any code change, check that it follows the scenario literally. If it does, change no app code for that scenario and say so under `Notes`. If the brief says the bug was observed on your platform, also say that the scenario does not reproduce it. The exception is the look: when the scenario has a reference and the capture differs from it, correct the app code even though the test passes.
+4. Write the smallest amount of app code that makes the test pass. With `Brand: changed`, also update the theme from the tokens and say under `Notes` what changed; when the brief names nothing else, skip step 3 and write `none` under `Scenarios`. With `Look`, correct the differences it lists, even though no test fails; when the brief names nothing else, skip step 3 and write `none` under `Scenarios`.
 5. Run `./run-tests.sh` again. Every test must pass, including earlier scenarios.
 6. When you settled something the next run must know, such as a way to find an element or a rule of the project's structure, add it to `ios/CLAUDE.md` below the last line.
 7. Send the report.
@@ -67,7 +67,7 @@ With `Skills: none`, or without that line, the work cycle of this file is all th
 - Every test starts clean: `app.launchArguments = ["-resetState"]` then `app.launch()`. When a scenario restarts the app, call `app.terminate()`, set `app.launchArguments = []` and launch again.
 - Wait with `waitForExistence(timeout:)`. Do not sleep.
 - Never weaken or remove an assertion to get a pass. Never skip a test or mark it as an expected failure.
-- A scenario with a `Reference:` line runs its steps inside `inMode(.light)` or `inMode(.dark)` and ends with `try capture("<reference>")`. Both are in `UITests/Capture.swift`. When a project created before that file does not have it, write it: a picture of the screen once two in a row are the same, without the status bar, saved as `<reference>.png` in the folder the environment variable `CAPTURES_DIR` names; and have `run-tests.sh` empty `build/captures/` before the run and pass its absolute path as `TEST_RUNNER_CAPTURES_DIR` to `xcodebuild`.
+- A scenario with a `Reference:` line (`Riferimento:` when the spec is in Italian) runs its steps inside `inMode(.light)` or `inMode(.dark)`, with `try capture("<reference>")` as the last step inside it: `inMode` restores light mode when it ends. Both are in `UITests/Capture.swift`. When a project created before that file does not have it, write it: a picture of the screen once two in a row are the same, without the status bar, saved as `<reference>.png` in the folder the environment variable `CAPTURES_DIR` names; and have `run-tests.sh` empty and create `build/captures/` before the run and pass its absolute path as `TEST_RUNNER_CAPTURES_DIR` to `xcodebuild`.
 
 ## App code
 
@@ -80,7 +80,7 @@ With `Skills: none`, or without that line, the work cycle of this file is all th
 
 ## The look
 
-A scenario with a line `- Reference: <screen>.<state>.<light or dark>` shows a screen whose look is decided. `spec/ui/<screen>.md` says in words how it is arranged, and its table lists the references. The picture is `spec/ui/<screen>/<state>.<mode>.<your platform key>.png` when there is one, otherwise `spec/ui/<screen>/<state>.<mode>.png`. A reference whose source in the table is `reconstructed`, or `superseded` without a picture of your own, has no picture to follow: build from the words. Never open a picture with the key of another platform in its name.
+A scenario with a line `- Reference: <screen>.<state>.<light or dark>` (`- Riferimento: ...` when the spec is in Italian) shows a screen whose look is decided. `spec/ui/<screen>.md` says in words how it is arranged, and its table lists the references. The picture is `spec/ui/<screen>/<state>.<mode>.<your platform key>.png` when there is one, otherwise `spec/ui/<screen>/<state>.<mode>.png`. A reference whose source in the table is `reconstructed`, or `superseded` without a picture of your own, has no picture to follow: build from the words. Never open a picture with the key of another platform in its name.
 
 - **The reference wins** over the interface guidelines of your platform and over your own preference: the same arrangement, order, proportions, colors, text sizes, spacing, corners, icons and look of the controls. The code stays native: native controls, styled to match.
 - **The platform wins** only for what the system draws, such as permission requests, the keyboard, the status bar, share sheets and system pickers; for system gestures and the system way back; for safe areas and screen sizes the reference does not show; for accessibility: larger text, what a screen reader needs, contrast, a touch area enlarged up to the minimum the system asks for; and for the system font of the platform, where the reference shows the system font of the platform it was made on.

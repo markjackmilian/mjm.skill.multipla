@@ -152,6 +152,40 @@ class AgentsTest(unittest.TestCase):
             self.assertIn("A scenario with a `Reference:` line", text, name)
             self.assertIn("no `Look` and no `Brand: changed`, stop", text, name)
 
+    def test_the_look_is_a_reason_to_change_code_that_passes(self):
+        for name in self.REPORT_HEADINGS:
+            text = self.agent(name)
+            self.assertIn(
+                "The exception is the look: when the scenario has a reference and the capture "
+                "differs from it, correct the app code even though the test passes.", text, name)
+            self.assertIn(
+                "With `Look`, correct the differences it lists, even though no test fails; when the "
+                "brief names nothing else, skip step 3 and write `none` under `Scenarios`.", text, name)
+
+    def test_every_agent_finds_the_reference_line_in_both_spec_languages(self):
+        for name in self.REPORT_HEADINGS:
+            text = self.agent(name)
+            self.assertIn(
+                "A scenario with a line `- Reference: <screen>.<state>.<light or dark>` "
+                "(`- Riferimento: ...` when the spec is in Italian)", self.look_section(name), name)
+            self.assertIn(
+                "A scenario with a `Reference:` line (`Riferimento:` when the spec is in Italian)",
+                text, name)
+
+    def test_the_stop_sentence_separates_its_cases(self):
+        for name in self.REPORT_HEADINGS:
+            self.assertIn(", no `Look` and no `Brand: changed`, stop", self.agent(name), name)
+
+    def test_a_pack_agent_captures_before_the_mode_is_restored(self):
+        for name in ("ios-swift", "android-kotlin"):
+            text = self.agent(name)
+            self.assertIn("as the last step inside it: `inMode` restores light mode when it ends", text, name)
+            self.assertIn("have `run-tests.sh` empty and create `build/captures/` before the run", text, name)
+
+    def test_the_general_agent_keeps_captures_out_of_git(self):
+        self.assertIn(
+            "keeps build output, outcomes, logs and captures out of git", self.agent("platform"))
+
     def test_the_general_agent_knows_the_captures_field(self):
         self.assertIn("- `captures` (only when", self.agent("platform"))
 
