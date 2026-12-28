@@ -70,7 +70,7 @@ When it exits with 1:
    Layout: <the layout file of the list>
    ```
 
-   Read `Unclear` in every report, whatever the verdict says, "same" included. When a file was missing or could not be read, put that right and have the pair reviewed again. A pair that was not compared is never shown as reviewed. A doubt of the reviewer about a difference is treated like the difference: a note for the user. When the picture and the words of the layout disagree, ask the user which one holds; never choose between them yourself. If the picture holds, correct the words; if the user gives a new picture, put it in place; then have the pair reviewed again. If the words hold and there is no new picture, first add to the layout what the picture shows that still holds and the words do not say, with the user's approval, then set the picture aside:
+   Read `Unclear` in every report, whatever the verdict says, "same" included. When a file was missing or could not be read, put that right and have the pair reviewed again. A pair that was not compared is never shown as reviewed. A difference the reviewer is not sure of is a note for the user, never a defect to send back. When the picture and the words of the layout disagree, ask the user which one holds; never choose between them yourself. If the picture holds, correct the words; if the user gives a new picture, put it in place; then have the pair reviewed again. If the words hold and there is no new picture, first add to the layout what the picture shows that still holds and the words do not say, with the user's approval, then set the picture aside:
 
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" . --supersede <reference>
@@ -78,7 +78,7 @@ When it exits with 1:
 
    The reference is then reviewed again on every platform, and its earlier approvals lapse: tell the user.
 
-3. **Defects.** Do not send back a defect the agent reported on a `look:` line, or one already visible in the capture approved before (`trace/ui/<platform key>/<reference>.png`) that this change did not ask to alter: it is a note for the user, who accepts it or asks for another attempt. For the others, dispatch the platform's agent again with `Implement: none`, `Changed: none`, `Removed: none` and one line `Look: <reference>: <the defects, in the words of the reviewer>` per reference, then run both checks again. After the first round, review again only the pairs whose capture or reference changed since their last review. After three rounds on the same reference stop correcting and let the user choose: accept it as it is; try again in their words, with the count starting over; change the words or the picture; or stop here, with the work uncommitted, and say so.
+3. **Defects.** Do not send back a defect the agent reported on a `look:` line, one already visible in the capture approved before (`trace/ui/<platform key>/<reference>.png`) that this change did not ask to alter, or, once the user has seen the page, anything they did not name: it is a note for the user, who accepts it or asks for another attempt. For the others, dispatch the platform's agent again with `Implement: none`, `Changed: none`, `Removed: none` and one line `Look: <reference>: <the defects, in the words of the reviewer>` per reference, then run both checks again. After the first round, review again only the pairs whose capture or reference changed since their last review. After three rounds on the same reference stop correcting and let the user choose: accept it as it is; try again in their words, with the count starting over; change the words or the picture; or stop here, with the work uncommitted, and say so.
 4. **What is left.** Keep each difference that remains for the user, the reviewer's allowed ones and the agent's `look:` notes too. Write them in the language the user talks:
 
    ```bash
@@ -93,7 +93,7 @@ When it exits with 1:
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" . --approve <platform key> <reference> <reference>
    ```
 
-   Only then send back what they do not accept: it goes back to step 3 in their words, and show the page again afterwards.
+   Only then send back what they named, and nothing else: it goes back to step 3 in their words, and show the page again afterwards. The rest is settled, also in a pair they accept except for one point, and the layout gains only what they named. When what they ask changes what the app does, such as following the text size of the system, it is a change of the spec like any other: show the rule and the scenario, wait for the yes, and apply it to every platform unless they limit it.
 
 The approved captures are in `trace/ui/` and are committed with the report. Every edit of `spec/` made while following this section, and every picture an approval adds to `spec/ui/`, is committed as `spec: look of <screen>`.
 

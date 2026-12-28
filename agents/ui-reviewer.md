@@ -44,7 +44,7 @@ These come from the platform and are not defects:
 
 Everything else is a defect, also when it follows the guidelines of the platform and also when you like it better.
 
-Report only what you can point at in the pictures or in the layout. When you are not sure that something differs, say so in that line. Never invent a difference to have something to report.
+Report only what you can point at in the pictures or in the layout. `Defects` holds only what you are sure of: a difference you are not sure of goes under `Unclear`, with what makes you unsure. Never invent a difference to have something to report.
 
 ## Report
 
@@ -59,6 +59,7 @@ End with exactly this structure:
   - <element>: <the difference, and which allowed kind it is>
 - Unclear:
   - <element>: <what the picture shows> / <what the layout says>
+  - <element>: <a difference you are not sure of, and what makes you unsure>
 ```
 
 Write nothing after it.

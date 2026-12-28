@@ -183,12 +183,39 @@ class AgentsTest(unittest.TestCase):
             self.assertIn(
                 "Where there is a status bar, the app still chooses whether its text and icons are "
                 "light or dark: make them readable on what is behind them, on every screen and in "
-                "both modes.", section, name)
+                "both modes. Before changing anything look at it on the running app, with a "
+                "screenshot of the device, and change it only when it cannot be read.", section, name)
         text = self.agent("android-kotlin")
         code = text[text.index("## App code"):text.index("## The look")]
         for word in ("`enableEdgeToEdge`", "`SystemBarStyle.dark(...)`", "`isAppearanceLightStatusBars = false`",
                      "follows the mode of the device, not the color of the header"):
             self.assertIn(word, code)
+
+    def test_the_ios_app_keeps_its_swiftui_start(self):
+        text = self.agent("ios-swift")
+        code = text[text.index("## App code"):text.index("## The look")]
+        self.assertIn("The app starts from a SwiftUI `App` with a `WindowGroup`.", code)
+        self.assertIn(
+            "Never replace it with an app delegate or a hosting controller of your own to style "
+            "something: a look that cannot be reached without that is a `look:` note.", code)
+
+    def test_every_agent_sees_the_app_start_before_the_whole_suite(self):
+        for name in self.REPORT_HEADINGS:
+            text = self.agent(name)
+            cycle = text[text.index("## Work cycle"):text.index("## Tests")]
+            launch = (
+                "When your change touches how the app starts, first launch the app once and see "
+                "that it stays open.")
+            self.assertIn(launch + " Run `./run-tests.sh` again.", cycle, name)
+            self.assertIn(
+                "When every test fails in the same way, suspect the launch: read the log or the "
+                "crash report first.", cycle, name)
+
+    def test_every_agent_opens_each_capture_it_corrected(self):
+        for name in self.REPORT_HEADINGS:
+            self.assertIn(
+                "run the tests again to renew the captures, then open the capture of each reference "
+                "it names, not only one.", self.look_section(name), name)
 
     def test_the_text_sizes_of_a_reference_still_grow(self):
         for name in self.REPORT_HEADINGS:
@@ -273,6 +300,15 @@ class AgentsTest(unittest.TestCase):
         text = self.agent(p.REVIEWER_AGENT)
         self.assertIn("When the picture and the layout disagree, do not choose.", text)
         self.assertIn("- Unclear:\n  - <element>: <what the picture shows> / <what the layout says>", text)
+
+    def test_a_difference_the_reviewer_is_not_sure_of_is_no_defect(self):
+        text = self.agent(p.REVIEWER_AGENT)
+        self.assertIn(
+            "`Defects` holds only what you are sure of: a difference you are not sure of goes under "
+            "`Unclear`, with what makes you unsure.", text)
+        self.assertNotIn("say so in that line", text)
+        report = text[text.index("- Unclear:"):]
+        self.assertIn("  - <element>: <a difference you are not sure of, and what makes you unsure>\n", report)
 
     def test_the_reviewer_says_when_it_could_not_compare(self):
         text = self.agent(p.REVIEWER_AGENT)
@@ -422,7 +458,7 @@ class SkillsTest(unittest.TestCase):
         self.assertIn("never choose between them yourself", section)
         self.assertIn("A pair that was not compared is never shown as reviewed", section)
         self.assertIn(
-            "A doubt of the reviewer about a difference is treated like the difference: a note for the user",
+            "A difference the reviewer is not sure of is a note for the user, never a defect to send back",
             section,
         )
 
@@ -482,6 +518,26 @@ class SkillsTest(unittest.TestCase):
         self.assertIn('visuals.py" . --supersede <reference>', section)
         self.assertIn("reviewed again on every platform", section)
         self.assertIn("earlier approvals lapse: tell the user", section)
+
+    def test_once_the_user_has_looked_only_what_they_named_is_open(self):
+        section = self.shared("## The look of the screens", "\n## Working branch")
+        defects = section[section.index("3. **Defects.**"):section.index("4. **What is left.**")]
+        self.assertIn(
+            "that this change did not ask to alter, or, once the user has seen the page, anything "
+            "they did not name: it is a note for the user", defects)
+        approval = section[section.index("5. **The user approves.**"):]
+        self.assertIn("Only then send back what they named, and nothing else", approval)
+        self.assertIn(
+            "The rest is settled, also in a pair they accept except for one point, and the layout "
+            "gains only what they named.", approval)
+
+    def test_a_request_that_changes_what_the_app_does_goes_through_the_spec(self):
+        section = self.shared("## The look of the screens", "\n## Working branch")
+        approval = section[section.index("5. **The user approves.**"):]
+        self.assertIn(
+            "When what they ask changes what the app does, such as following the text size of the "
+            "system, it is a change of the spec like any other: show the rule and the scenario, wait "
+            "for the yes, and apply it to every platform unless they limit it.", approval)
 
     def test_a_note_is_only_for_what_the_user_should_see(self):
         section = self.shared("## The look of the screens", "\n## Working branch")
