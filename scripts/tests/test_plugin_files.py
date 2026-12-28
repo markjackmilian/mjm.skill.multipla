@@ -133,6 +133,45 @@ class AgentsTest(unittest.TestCase):
         for label in ["`Picture`", "`Capture`", "`Layout`", "- Verdict:", "- Defects:", "- Allowed:"]:
             self.assertIn(label, text, label)
 
+    def test_the_reviewer_allows_only_what_the_design_allows(self):
+        text = self.agent(p.REVIEWER_AGENT)
+        for kind in [
+            "what the system draws: permission requests, the keyboard, the status bar,"
+            " the bar or line for system gestures, share sheets, system pickers;",
+            "the system way back;",
+            "safe areas, and what a screen of another size shows more or less of;",
+            "accessibility: larger text, what a screen reader needs, contrast,"
+            " a touch area enlarged up to the minimum the system asks for;",
+            "the system font of the platform, where the reference shows the system font"
+            " of the platform it was made on.",
+        ]:
+            self.assertIn(kind, text, kind)
+        section = text[text.index("## Allowed differences"):text.index("Everything else is a defect")]
+        self.assertEqual(len(re.findall(r"^- ", section, re.M)), 5)
+
+    def test_the_reviewer_reads_a_layout_for_one_state_and_mode(self):
+        text = self.agent(p.REVIEWER_AGENT)
+        self.assertIn("every sentence of the layout that applies to the state and the mode of this reference", text)
+        self.assertIn("A layout file describes the whole screen.", text)
+
+    def test_the_reviewer_does_not_choose_between_picture_and_layout(self):
+        text = self.agent(p.REVIEWER_AGENT)
+        self.assertIn("When the picture and the layout disagree, do not choose.", text)
+        self.assertIn("- Unclear:\n  - <element>: <what the picture shows> / <what the layout says>", text)
+
+    def test_the_reviewer_says_when_it_could_not_compare(self):
+        text = self.agent(p.REVIEWER_AGENT)
+        self.assertIn("is missing or cannot be read", text)
+        self.assertIn("Never guess what a file you could not open shows.", text)
+        self.assertIn(
+            '- Verdict: <"same", "only allowed differences", "defects" or "not compared">', text)
+
+    def test_the_report_of_the_reviewer_ends_with_its_structure(self):
+        text = self.agent(p.REVIEWER_AGENT)
+        self.assertLess(text.index("- Allowed:"), text.index("- Unclear:"))
+        self.assertIn("Write `none` under `Defects`, `Allowed` and `Unclear`", text)
+        self.assertIn("Write nothing after it.", text)
+
     def test_the_work_cycle_is_the_same_for_every_agent(self):
         """A pack changes how a platform is built, never how a scenario is handled."""
         sentences = [

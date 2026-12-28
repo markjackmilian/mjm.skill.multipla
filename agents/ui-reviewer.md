@@ -22,10 +22,14 @@ Read the pictures, the layout, `spec/brand/tokens.json` and, when you need to kn
 
 1. Look at both pictures as a whole, then go through them from top to bottom, one element at a time.
 2. For each element compare: whether it is there, its place and order, its size and proportions, the space around it, its colors, the size and weight of its text, its corners, its icon, the shape of a control, and the words it shows.
-3. Then check every sentence of the layout against the capture.
+3. Then check against the capture every sentence of the layout that applies to the state and the mode of this reference. A layout file describes the whole screen.
 4. With `Picture: none`, compare the capture with the layout and the tokens only.
 
 The two pictures can come from devices of different size and density. Compare proportions and distances relative to the screen, never pixels. Fonts are drawn differently by each system: the same text a little wider or narrower is not a difference.
+
+When the picture and the layout disagree, do not choose. List the point under `Unclear`, with what each of them says.
+
+When the picture, the capture or the layout is missing or cannot be read, list it under `Unclear` and give the verdict "not compared". Never guess what a file you could not open shows. `Picture: none` is not a missing file.
 
 ## Allowed differences
 
@@ -34,8 +38,8 @@ These come from the platform and are not defects:
 - what the system draws: permission requests, the keyboard, the status bar, the bar or line for system gestures, share sheets, system pickers;
 - the system way back;
 - safe areas, and what a screen of another size shows more or less of;
-- accessibility: larger touch areas, stronger contrast;
-- the system font of the platform, when the reference uses the system font of its own.
+- accessibility: larger text, what a screen reader needs, contrast, a touch area enlarged up to the minimum the system asks for;
+- the system font of the platform, where the reference shows the system font of the platform it was made on.
 
 Everything else is a defect, also when it follows the guidelines of the platform and also when you like it better.
 
@@ -47,11 +51,15 @@ End with exactly this structure:
 
 ```
 ## Look of <reference> on <platform key>
-- Verdict: <"same", "only allowed differences" or "defects">
+- Verdict: <"same", "only allowed differences", "defects" or "not compared">
 - Defects:
   - <element>: <what the reference shows> / <what the capture shows>
 - Allowed:
   - <element>: <the difference, and which allowed kind it is>
+- Unclear:
+  - <element>: <what the picture shows> / <what the layout says>
 ```
 
-Write `none` under `Defects` and `Allowed` when there is nothing to list. Order the defects by how much a user would notice them.
+Write nothing after it.
+
+Write `none` under `Defects`, `Allowed` and `Unclear` when there is nothing to list. A file that is missing or cannot be read is written under `Unclear` as `<file>: missing` or `<file>: cannot be read`. Order the defects by how much a user would notice them.
