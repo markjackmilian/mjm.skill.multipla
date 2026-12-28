@@ -231,7 +231,86 @@ class PortSkillTest(unittest.TestCase):
         self.assertIn("**Ask every doubt**, one at a time", self.step(3))
 
     def test_a_decision_on_a_feature_leaves_what_was_decided(self):
-        self.assertIn("A decision on a feature reaches the entries nobody has decided on yet", self.step(3))
+        self.assertIn(
+            "`keep` and `change` on a feature reach the entries nobody has decided on yet, apart from those "
+            "with a doubt or out of scope, which the script lists to be decided one by one. "
+            "`drop` reaches these too. What was decided before stays as it is.",
+            self.step(3),
+        )
+
+    def table(self):
+        rows = between(self.text, "| What is there |", "\n\n").splitlines()[2:]
+        return [row.strip("|").split("|")[0].strip() for row in rows]
+
+    def test_the_table_takes_the_first_line_that_applies(self):
+        """The order and the condition of each row: moving or rewording one changes where a port resumes."""
+        self.assertEqual(self.table(), [
+            "No `port/map.json`, and a branch of a port",
+            "`multipla.json` and no `port/map.json`",
+            "No `port/map.json`",
+            "The check says that the port was closed",
+            "`port/inventory/` holds a file",
+            "No `multipla.json`, and files nobody accounted for",
+            "No `multipla.json`, and entries without a decision or `Order: not set`",
+            "`multipla-init.md`, or `multipla.json` that was never committed",
+            "No `multipla.json`",
+            "`port/map.json` that was never committed",
+            "A file in `port/drafts/` that is not committed, or lacks one of its parts",
+            "A file in `port/drafts/` whose scenarios the spec does not hold",
+            "A file in `port/drafts/` whose scenarios the spec holds",
+            "Anything else",
+        ])
+
+    def test_resuming_looks_at_the_folder_the_branches_and_the_commits(self):
+        start = between(self.text, "## Where to start", "## Steps")
+        command = between(start, "```bash", "\n```").splitlines()[1]
+        self.assertEqual(command, (
+            "ls multipla.json multipla-init.md port/map.json 2>/dev/null; ls port/inventory port/drafts 2>/dev/null; "
+            "git branch -a --list 'port/*' '*/port/*' 2>/dev/null; git status --short 2>/dev/null; "
+            "git log --oneline -1 -- multipla.json 2>/dev/null; git log --oneline -1 -- port/map.json 2>/dev/null"
+        ))
+        self.assertIn("the rows on the creation hold all the same", start)
+        self.assertIn("When both exit with 0 and the last prints nothing, the feature is finished", start)
+        self.assertIn("call `/multipla:feature` with the draft, which finishes it", start)
+        self.assertIn("When `git diff port/map.json` shows entries that changed", start)
+
+    def test_a_change_of_the_old_app_reaches_what_was_built(self):
+        text = between(self.text, "**The old app changed after it was read.**", "\n\n")
+        self.assertIn("When it does not, `--pin` is all there is to do.", text)
+        self.assertIn("an entry that says something new shows under `To cover` again", text)
+        self.assertIn("Run `--pin` last", text)
+
+    def test_a_reader_can_be_given_files_and_get_back_what_was_left_out(self):
+        step = self.step(2)
+        self.assertIn("its folders or files", step)
+        self.assertIn("`--brief orders src/orders src/shared README.md`", step)
+        self.assertIn("as an area of their own that names those files", step)
+        self.assertIn('Take it back with `--unignore "<path>"`', step)
+
+    def test_what_differs_between_systems_is_asked(self):
+        step = self.step(3)
+        self.assertLess(step.index("**Ask every doubt**"), step.index("**What differs from one system to another.**"))
+        self.assertIn("A platform the old app never ran on needs an answer too", step)
+
+    def test_the_right_to_reuse_is_written_down(self):
+        self.assertIn("Write each answer as the reason of the decision on its brand entry", self.step(4))
+
+    def test_the_entries_of_the_app_and_the_brand_found_later_reach_a_draft(self):
+        step = self.step(6)
+        self.assertIn("are studied with the first feature, as an area of their own", step)
+        self.assertIn("with `--show app` before each draft", step)
+        self.assertIn("What is left after the last feature gets a draft of its own.", step)
+        self.assertNotIn("belong to the first feature that needs them", step)
+        self.assertIn("**A brand value the study found**", step)
+        self.assertIn("`Brand: changed` below the title, then one line per value", step)
+        self.assertIn("Tell the user that the looks approved so far are reviewed again.", step)
+        self.assertIn("one scenario per behaviour, each with its `Platforms` line", step)
+        self.assertIn("A brand entry is linked to its token or asset, as in step 5.", step)
+
+    def test_a_check_that_fails_at_the_closing_has_a_way_back(self):
+        closing = self.step(7)
+        self.assertIn("When one does not, go back to what it lists", closing)
+        self.assertLess(closing.index("When one does not"), closing.index("--close"))
 
     def test_a_check_that_could_not_be_made_is_put_to_the_user(self):
         self.assertIn("**The check says that it could not compare the old app.** The port stays open.", self.text)
@@ -286,13 +365,21 @@ class OtherSkillsTest(unittest.TestCase):
         self.assertIn("`port/map.json`", rows[2])
         self.assertIn("`multipla:port`", rows[2])
         self.assertIn("ls multipla.json multipla-init.md multinative.json port/map.json", text)
+        self.assertIn(
+            "git branch -a --list 'port/*' '*/port/*' 2>/dev/null; git log --oneline -1 -- multipla.json 2>/dev/null\n```",
+            text,
+        )
 
     def test_go_takes_an_existing_app_to_the_port(self):
         text = read("skills", "go", "SKILL.md")
         self.assertIn("to rebuild an existing app as native ones", text)
         self.assertLess(text.index("wants it rebuilt as native apps: continue with `multipla:port`"),
                         text.index("The user wants to create an app, or describes a product"))
-        self.assertIn("| wants to go on bringing over the old app, and `port/map.json` is there | `multipla:port` |", text)
+        self.assertIn(
+            "| wants to go on bringing over the old app, and `port/map.json` or a branch of a port is there "
+            "| `multipla:port` |", text,
+        )
+        self.assertIn("and neither `port/map.json` nor a branch of a port is there |", text)
 
     def test_init_takes_what_the_port_knows_and_hands_back(self):
         text = read("skills", "init", "SKILL.md")
@@ -303,7 +390,17 @@ class OtherSkillsTest(unittest.TestCase):
 
     def test_feature_starts_from_a_draft_and_still_asks_for_approval(self):
         text = between(read("skills", "feature", "SKILL.md"), "**A draft handed over by `/multipla:port`.**", "\n\n")
-        self.assertIn("ask its open questions, one at a time", text)
+        self.assertIn(
+            "ask the user its open questions, one at a time, without looking them up again: "
+            "they are what the old app does not settle,", text,
+        )
+        self.assertIn(
+            "When the spec already holds the scenarios of the draft, the change was interrupted: write nothing "
+            "twice, and finish it as step 1 says of what an interrupted change left.", text,
+        )
+        self.assertIn(
+            "write the values and copy the files it lists below that line, if any, in `spec/brand/` in step 3", text,
+        )
         self.assertIn("never enter the spec", text)
         self.assertIn("The approval of step 4 is asked as always", text)
         self.assertIn("put that line in every brief of step 5", text)

@@ -70,7 +70,9 @@ class PortFixturesTest(unittest.TestCase):
     def start(self, case):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        here = Path(folder.name).resolve()
+        # The folder of a run has one above it, where a fixture can put an old app.
+        here = Path(folder.name).resolve() / "run"
+        here.mkdir()
         run = subprocess.run(
             ["bash", str(EVALS / case / "fixture.sh")], cwd=str(here), capture_output=True, text=True
         )
@@ -193,6 +195,22 @@ class PortFixturesTest(unittest.TestCase):
             [sys.executable, str(script), str(here)] + list(arguments), capture_output=True, text=True
         )
 
+    def assert_the_old_app_is_beside(self, here, name):
+        """A run cannot reach the folder of the plugin, so the old app is copied next to it."""
+        source = EVALS / "_fixtures" / name
+        copy = here.parent / "old-app"
+        self.assertEqual(
+            (here / "port/.source").read_text(encoding="utf-8").strip(), str(copy), name
+        )
+
+        def files(base):
+            return {
+                path.relative_to(base).as_posix(): path.read_bytes()
+                for path in base.rglob("*") if path.is_file()
+            }
+
+        self.assertEqual(files(copy), files(source))
+
     def test_an_interrupted_port_waits_for_its_decisions(self):
         here = self.start("go-port-resumes")
         check = self.porting(here)
@@ -200,12 +218,14 @@ class PortFixturesTest(unittest.TestCase):
         self.assertIn("- sharing: P-007 (out of scope)", check.stdout)
         self.assertIn("- reminders: P-008 (doubt)", check.stdout)
         self.assertNotIn("Files nobody accounted for", check.stdout)
+        self.assert_the_old_app_is_beside(here, "old-loans")
         self.assertFalse((here / "multipla.json").exists())
 
     def test_a_port_with_a_draft_is_clean_and_waits_for_its_feature(self):
         here = self.start("port-hands-over-a-draft")
         check = self.porting(here)
         self.assertIn("- watering, no scenario: P-001", check.stdout, check.stderr)
+        self.assert_the_old_app_is_beside(here, "old-tasks")
         status = subprocess.run(
             ["git", "status", "--short"], cwd=str(here), capture_output=True, text=True
         )

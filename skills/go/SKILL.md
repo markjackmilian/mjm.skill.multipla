@@ -17,7 +17,7 @@ The one way in. The user says what they want in their own words. You find out wh
 ## 1. Where the repository stands
 
 ```bash
-ls multipla.json multipla-init.md multinative.json port/map.json 2>/dev/null; git log --oneline -1 -- multipla.json 2>/dev/null
+ls multipla.json multipla-init.md multinative.json port/map.json 2>/dev/null; git branch -a --list 'port/*' '*/port/*' 2>/dev/null; git log --oneline -1 -- multipla.json 2>/dev/null
 ```
 
 Take the first line that applies:
@@ -44,10 +44,10 @@ With none of them, the request decides:
 | wants something the app does not do yet, or wants to change what it does, how a screen looks, its wording or its brand | `multipla:feature` |
 | reports that the app does something wrong: it differs from what it should do, a screen no longer looks as agreed, it stops, it loses something | `multipla:fix` |
 | asks how things stand, what is missing or whether the platforms are aligned | `multipla:status` |
-| wants to go on bringing over the old app, and `port/map.json` is there | `multipla:port` |
+| wants to go on bringing over the old app, and `port/map.json` or a branch of a port is there | `multipla:port` |
 | gave no request at all | `multipla:status`, then ask what they want to do |
 | asks what the app does or what the spec says | No skill: read `spec/` and answer. Change nothing. |
-| wants to bring a whole existing app into this repository, and `port/map.json` is not there | No skill does it: a port starts in an empty folder. Say so, and that single behaviours can be asked for as features. |
+| wants to bring a whole existing app into this repository, and neither `port/map.json` nor a branch of a port is there | No skill does it: a port starts in an empty folder. Say so, and that single behaviours can be asked for as features. |
 | wants to add or remove a platform | No skill does it yet: the platforms are chosen when the repository is created. Say so and stop. |
 
 **A bug or a change?** The user does not always know, and does not have to. When in doubt between the two, continue with `multipla:fix`: it starts by comparing the report with the spec, and hands over to `multipla:feature` when it is the spec that has to change. Do not read the spec here to settle it.

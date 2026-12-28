@@ -6,7 +6,10 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 porting="$plugin/scripts/porting.py"
 
 git switch -q -c port/plants
-python3 "$porting" . --source "$here/../_fixtures/old-tasks" >/dev/null
+# A run cannot reach the folder of the plugin: the old app goes beside the folder of the run.
+mkdir ../old-app
+cp -R "$here/../_fixtures/old-tasks/." ../old-app/
+python3 "$porting" . --source ../old-app >/dev/null
 python3 "$porting" . --brief watering >/dev/null
 mkdir -p port/inventory port/drafts
 cat > port/inventory/watering.json <<'JSON'

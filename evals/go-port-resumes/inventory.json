@@ -5,7 +5,7 @@
       "feature": "loans",
       "what": "The list of what is lent, titled \"Lent\": the thing in bold, then \"to\" and the person; at the bottom two fields, \"Thing\" and \"Who has it\", and a button \"Lend something\"; one state for no loans",
       "evidence": [
-        "Views/LoansPage.xaml:11-41"
+        "Views/LoansPage.xaml:7-41"
       ],
       "differs_by_system": null,
       "doubt": null,
@@ -27,7 +27,7 @@
       "feature": "loans",
       "what": "The same thing cannot be lent twice, whatever the case and the spaces around it: the app says \"<thing> is already out\"",
       "evidence": [
-        "ViewModels/LoansViewModel.cs:53-57"
+        "ViewModels/LoansViewModel.cs:50-57"
       ],
       "differs_by_system": null,
       "doubt": null,
