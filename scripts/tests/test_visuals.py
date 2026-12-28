@@ -104,6 +104,7 @@ class VisualsTest(unittest.TestCase):
 
 class StatesTest(VisualsTest):
     def test_a_repository_without_references_has_nothing_to_approve(self):
+        self.write("spec/features/F-001-cart.md", FEATURE.replace("- Reference: cart.full.light\n", ""))
         code, out = self.run_script()
         self.assertEqual(code, 0)
         self.assertIn("no visual references", out)
@@ -317,6 +318,101 @@ class BrokenReferencesTest(VisualsTest):
         self.with_references()
         self.write("spec/features/F-001-cart.md", FEATURE + "- Reference: cart.empty.light\n")
         self.broken("SC-002 names an unknown reference: cart.empty.light")
+
+
+class ReviewFixesTest(VisualsTest):
+    def test_superseding_an_approved_reconstructed_reference_makes_it_change(self):
+        self.with_references(LAYOUT.replace("captured", "reconstructed"), picture=None)
+        self.approve_everywhere()
+        code, _ = self.run_script("--supersede", "cart.full.light")
+        self.assertEqual(code, 1, self.err)
+        self.assertEqual(self.statuses(), {"ios": v.CHANGED, "android": v.CHANGED})
+
+    def test_changing_the_device_makes_an_approval_lapse(self):
+        self.with_references()
+        self.approve_everywhere()
+        self.write("spec/ui/cart.md", LAYOUT.replace("393 x 852", "390 x 844"))
+        self.assertEqual(self.statuses(), {"ios": v.CHANGED, "android": v.CHANGED})
+
+    def test_a_change_of_another_table_makes_an_approval_lapse(self):
+        other = LAYOUT + "\n| Element | Place |\n|---|---|\n| Title | Top |\n"
+        self.with_references(other)
+        self.approve_everywhere()
+        self.write("spec/ui/cart.md", other.replace("| Title | Top |", "| Title | Bottom |"))
+        self.assertEqual(self.statuses(), {"ios": v.CHANGED, "android": v.CHANGED})
+
+    def test_another_table_is_shown_on_the_page_of_a_reconstructed_reference(self):
+        other = LAYOUT.replace("captured", "reconstructed") + "\n| Element | Place |\n|---|---|\n| Title | Top |\n"
+        self.with_references(other, picture=None)
+        self.capture("ios")
+        self.run_script()
+        page = (self.repo / v.PAGE).read_text(encoding="utf-8")
+        self.assertIn("| Element | Place |", page)
+        self.assertIn("| Title | Top |", page)
+
+
+class BrokenTablesTest(VisualsTest):
+    def test_a_row_without_backticks_is_reported_with_its_line(self):
+        self.with_references(LAYOUT.replace("`cart.full.light`", "cart.full.light"))
+        self.broken("spec/ui/cart.md line 7")
+
+    def test_a_row_with_three_or_five_cells_is_reported_with_its_line(self):
+        for row in ["| `cart.full.light` | all | captured |", "| `cart.full.light` | all | 393 x 852 | captured | x |"]:
+            self.with_references(LAYOUT.replace("| `cart.full.light` | all | 393 x 852 | captured |", row))
+            self.broken("spec/ui/cart.md line 7")
+
+    def test_a_layout_with_no_reference_is_reported(self):
+        self.write("spec/ui/cart.md", "# Cart\n\nJust words.\n")
+        self.broken("spec/ui/cart.md holds no reference")
+        self.write("spec/ui/cart.md", "# Cart\n\n| Element | Place |\n|---|---|\n| Title | Top |\n")
+        self.broken("spec/ui/cart.md holds no reference")
+
+    def test_a_scenario_naming_a_reference_without_spec_ui_is_reported(self):
+        self.write("spec/features/F-001-cart.md", FEATURE)
+        self.broken("SC-002 names an unknown reference: cart.full.light")
+
+
+class SupersedeNamesTest(VisualsTest):
+    def test_a_wrong_name_changes_nothing(self):
+        self.with_references()
+        self.approve_everywhere()
+        before = (self.repo / "spec/ui/cart.md").read_text(encoding="utf-8")
+        code, _ = self.run_script("--supersede", "cart.full.light", "cart.empty.light")
+        self.assertEqual(code, 2)
+        self.assertIn("cart.empty.light is not a reference", self.err)
+        self.assertEqual((self.repo / "spec/ui/cart.md").read_text(encoding="utf-8"), before)
+
+
+class ReconstructedPictureTest(VisualsTest):
+    def test_a_picture_of_a_reconstructed_reference_is_reported(self):
+        self.with_references(LAYOUT.replace("captured", "reconstructed"), picture=WHITE)
+        self.broken("spec/ui/cart/full.light.png", "the source should be `captured`")
+
+    def test_a_superseded_reference_may_keep_its_old_picture(self):
+        self.with_references(LAYOUT.replace("captured", "superseded"), picture=WHITE)
+        code, _ = self.run_script()
+        self.assertEqual(code, 1)
+        self.assertEqual(self.err, "")
+
+
+class KeptNotesTest(VisualsTest):
+    def test_a_note_on_an_approved_capture_is_kept_out_of_git(self):
+        self.with_references()
+        self.approve_everywhere()
+        self.run_script("--note", "ios", "cart.full.light", "the title is bold")
+        self.assertIn("notes.json", (self.repo / "trace/ui/.gitignore").read_text().split())
+
+    def test_a_malformed_note_is_reported_with_its_file(self):
+        self.with_references()
+        self.capture("ios")
+        for content in [
+            '{"cart.full.light": {"ios": "x"}}',
+            '{"cart.full.light": {"ios": {"capture": "abc"}}}',
+            '{"cart.full.light": {"ios": {"capture": "abc", "notes": "text"}}}',
+            "{",
+        ]:
+            self.write("trace/ui/notes.json", content)
+            self.broken("trace/ui/notes.json")
 
 
 if __name__ == "__main__":

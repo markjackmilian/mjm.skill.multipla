@@ -69,6 +69,7 @@ class Reference:
     layout: str
     source: str
     platforms: Optional[Set[str]] = None
+    device: str = ""
 
     def applies(self, key: str) -> bool:
         return self.platforms is None or key in self.platforms
@@ -106,52 +107,117 @@ class State:
         return all(cell.status in (APPROVED, NOT_APPLICABLE) for cell in self.cells.values())
 
 
+def tables_of(lines: List[str]) -> List[List[Tuple[int, str]]]:
+    """The runs of lines that start with a pipe, each line with its number."""
+    tables: List[List[Tuple[int, str]]] = []
+    current: List[Tuple[int, str]] = []
+    for number, line in enumerate(lines, 1):
+        if line.lstrip().startswith("|"):
+            current.append((number, line))
+        elif current:
+            tables.append(current)
+            current = []
+    if current:
+        tables.append(current)
+    return tables
+
+
+def cells_of(line: str) -> List[str]:
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+
+def is_separator(line: str) -> bool:
+    return all(re.fullmatch(r":?-+:?", cell) for cell in cells_of(line))
+
+
+def is_references_table(table: List[Tuple[int, str]]) -> bool:
+    """A table is the table of references when one of its rows names a reference or a source."""
+    for _, line in table:
+        cells = cells_of(line)
+        if ROW.match(line) or cells[-1] in SOURCES:
+            return True
+        if any(NAME.fullmatch(cell.strip("`")) for cell in cells):
+            return True
+    return False
+
+
+def rows_of(table: List[Tuple[int, str]]) -> List[Tuple[int, str]]:
+    """The rows of a table of references, without its header and its separator."""
+    if len(table) > 1 and is_separator(table[1][1]):
+        table = table[1:]
+    return [(number, line) for number, line in table if not is_separator(line)]
+
+
+def parse_row(
+    where: str, number: int, line: str, page: Path, layout: str, known: Set[str], active: Set[str]
+) -> Reference:
+    row = ROW.match(line)
+    if not row:
+        raise VisualError(
+            "%s line %d: a row of the table of references has four cells and its name in backticks"
+            % (where, number)
+        )
+    name, restriction_cell, device, source = (cell.strip() for cell in row.groups())
+    parts = NAME.fullmatch(name)
+    if not parts:
+        raise VisualError(
+            "%s line %d: a reference is named <screen>.<state>.<light or dark>: %r"
+            % (where, number, name)
+        )
+    if parts.group(1) != page.stem:
+        raise VisualError("%s line %d: %s belongs in %s.md" % (where, number, name, parts.group(1)))
+    if source not in SOURCES:
+        raise VisualError(
+            "%s line %d: the source of %s must be one of %s: %r"
+            % (where, number, name, ", ".join(SOURCES), source)
+        )
+    restriction = None
+    if restriction_cell != "all":
+        restriction = {part.strip() for part in restriction_cell.split(",") if part.strip()}
+        unknown = sorted(restriction - known)
+        if unknown or not restriction & active:
+            raise VisualError(
+                "%s line %d: %s must apply to 'all' or to platforms of this app: %r"
+                % (where, number, name, restriction_cell)
+            )
+    return Reference(
+        name=name,
+        screen=page.stem,
+        stem=page.parent / page.stem / ("%s.%s" % parts.group(2, 3)),
+        page=page,
+        layout=layout,
+        source=source,
+        platforms=restriction,
+        device=device,
+    )
+
+
+def read_page(
+    repo: Path, page: Path, known: Set[str], active: Set[str], references: Dict[str, Reference]
+) -> None:
+    """Adds the references of one layout file. Its other tables stay in its layout."""
+    where = page.relative_to(repo).as_posix()
+    lines = trace.read_source(page).splitlines()
+    tables = [table for table in tables_of(lines) if is_references_table(table)]
+    skipped = {number for table in tables for number, _ in table}
+    layout = "\n".join(line for number, line in enumerate(lines, 1) if number not in skipped)
+    rows = [row for table in tables for row in rows_of(table)]
+    if not rows:
+        raise VisualError("%s holds no reference: a table of references has a row for each one" % where)
+    for number, line in rows:
+        reference = parse_row(where, number, line, page, layout, known, active)
+        if reference.name in references:
+            raise VisualError("%s line %d: %s is there twice" % (where, number, reference.name))
+        references[reference.name] = reference
+
+
 def read_references(repo: Path, platforms: List[Platform]) -> List[Reference]:
     """Every row of the tables of references, in the order of the files."""
     known = set(catalog.BY_KEY) | {platform.key for platform in platforms}
     active = {platform.key for platform in platforms}
     references: Dict[str, Reference] = {}
-    base = repo / UI
-    for page in sorted(base.glob("*.md")):
-        lines = trace.read_source(page).splitlines()
-        layout = "\n".join(line for line in lines if not line.lstrip().startswith("|"))
-        for line in lines:
-            row = ROW.match(line)
-            if not row:
-                continue
-            name, where, _, source = (cell.strip() for cell in row.groups())
-            parts = NAME.fullmatch(name)
-            if not parts:
-                raise VisualError(
-                    "%s: a reference is named <screen>.<state>.<light or dark>: %r" % (page.name, name)
-                )
-            if parts.group(1) != page.stem:
-                raise VisualError("%s: %s belongs in %s.md" % (page.name, name, parts.group(1)))
-            if name in references:
-                raise VisualError("%s: %s is there twice" % (page.name, name))
-            if source not in SOURCES:
-                raise VisualError(
-                    "%s: the source of %s must be one of %s: %r"
-                    % (page.name, name, ", ".join(SOURCES), source)
-                )
-            restriction = None
-            if where != "all":
-                restriction = {part.strip() for part in where.split(",") if part.strip()}
-                unknown = sorted(restriction - known)
-                if unknown or not restriction & active:
-                    raise VisualError(
-                        "%s: %s must apply to 'all' or to platforms of this app: %r"
-                        % (page.name, name, where)
-                    )
-            references[name] = Reference(
-                name=name,
-                screen=page.stem,
-                stem=base / page.stem / ("%s.%s" % parts.group(2, 3)),
-                page=page,
-                layout=layout,
-                source=source,
-                platforms=restriction,
-            )
+    for page in sorted((repo / UI).glob("*.md")):
+        read_page(repo, page, known, active, references)
     check_pictures(repo, references.values(), platforms)
     return list(references.values())
 
@@ -163,6 +229,11 @@ def check_pictures(
     expected = set()
     for reference in references:
         expected.add(reference.shared_picture)
+        if reference.source == RECONSTRUCTED and reference.shared_picture.is_file():
+            raise VisualError(
+                "%s has a picture, %s, but its source is reconstructed: the source should be `captured`"
+                % (reference.name, reference.shared_picture.relative_to(repo).as_posix())
+            )
         for platform in platforms:
             expected.add(reference.own_picture(platform.key))
             if not reference.applies(platform.key):
@@ -207,6 +278,8 @@ def basis(repo: Path, reference: Reference, key: str) -> str:
         picture.read_bytes() if picture else b"",
         words.encode("utf-8"),
         tokens.read_bytes() if tokens.is_file() else b"",
+        reference.source.encode("utf-8"),
+        reference.device.encode("utf-8"),
     ):
         digest.update(hashlib.sha256(part).digest())
     return digest.hexdigest()[:16]
@@ -223,6 +296,23 @@ def read_json(repo: Path, name: str) -> dict:
     if not isinstance(content, dict) or not all(isinstance(v, dict) for v in content.values()):
         raise VisualError("%s must map each reference to its platforms" % name)
     return content
+
+
+def read_notes(repo: Path) -> dict:
+    """The notes kept for the review page: per reference and platform, a capture and its texts."""
+    notes = read_json(repo, NOTES)
+    for name, by_platform in notes.items():
+        for key, kept in by_platform.items():
+            if not isinstance(kept, dict):
+                raise VisualError("%s: the notes of %s on %s are malformed" % (NOTES, name, key))
+            texts = kept.get("notes")
+            if not (
+                isinstance(kept.get("capture"), str)
+                and isinstance(texts, list)
+                and all(isinstance(text, str) for text in texts)
+            ):
+                raise VisualError("%s: the notes of %s on %s are malformed" % (NOTES, name, key))
+    return notes
 
 
 def write_json(repo: Path, name: str, content: dict) -> None:
@@ -270,9 +360,9 @@ def look(
 def build_state(repo: Path) -> State:
     platforms = catalog.active_platforms(catalog.load_config(repo))
     state = State(platforms, read_references(repo, platforms))
+    scenarios = scenarios_by_reference(repo, state.references)
     if not state.references:
         return state
-    scenarios = scenarios_by_reference(repo, state.references)
     records = read_json(repo, RECORDS)
     for platform in platforms:
         old_run = trace.changed_since_the_run(repo, platform)
@@ -327,7 +417,7 @@ def note(repo: Path, state: State, key: str, name: str, text: str) -> None:
     if not platform.captures or not capture.is_file():
         raise VisualError("--note: there is no capture of %s on %s" % (name, key))
     digest = hashlib.sha256(capture.read_bytes()).hexdigest()[:16]
-    notes = read_json(repo, NOTES)
+    notes = read_notes(repo)
     kept = notes.setdefault(name, {}).get(key, {})
     if kept.get("capture") != digest:
         kept = {"capture": digest, "notes": []}
@@ -335,14 +425,27 @@ def note(repo: Path, state: State, key: str, name: str, text: str) -> None:
         kept["notes"].append(text)
     notes[name][key] = kept
     write_json(repo, NOTES, notes)
+    keep_out_of_git(repo)
+
+
+def keep_out_of_git(repo: Path) -> None:
+    """The review page and the notes are not committed: the folder says so."""
+    ignored = repo / TRACE / ".gitignore"
+    if not ignored.exists():
+        ignored.parent.mkdir(parents=True, exist_ok=True)
+        ignored.write_text("review.html\nnotes.json\n", encoding="utf-8")
 
 
 def supersede(repo: Path, state: State, names: Iterable[str]) -> None:
     """The look of these references is about to change: their pictures no longer hold."""
+    targets = []
     for name in names:
         reference = next((r for r in state.references if r.name == name), None)
         if reference is None:
             raise VisualError("--supersede: %s is not a reference" % name)
+        targets.append(reference)
+    for reference in targets:
+        name = reference.name
         lines = reference.page.read_text(encoding="utf-8").splitlines(keepends=True)
         for index, line in enumerate(lines):
             row = ROW.match(line)
@@ -457,7 +560,7 @@ pre { white-space: pre-wrap; max-width: 60rem; }
 def render_page(repo: Path, state: State, language: str) -> str:
     """The pairs to review, side by side. Paths are relative to the page."""
     labels = LABELS.get(language, LABELS["en"])
-    notes = read_json(repo, NOTES)
+    notes = read_notes(repo)
 
     def figure(title: str, path: Path) -> str:
         source = "../../" + quote(path.relative_to(repo).as_posix())
@@ -499,9 +602,7 @@ def write_page(repo: Path, state: State, language: str) -> None:
     page = repo / PAGE
     if pairs_to_review(state):
         page.parent.mkdir(parents=True, exist_ok=True)
-        ignored = page.with_name(".gitignore")
-        if not ignored.exists():
-            ignored.write_text("review.html\nnotes.json\n", encoding="utf-8")
+        keep_out_of_git(repo)
         page.write_text(render_page(repo, state, language), encoding="utf-8")
     elif page.exists():
         page.unlink()
@@ -529,6 +630,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     refused: List[str] = []
     try:
         language = str(catalog.load_config(repo).get("spec_language", "en"))
+        read_notes(repo)
         if any(len(names) < 2 for names in args.approve):
             raise VisualError("--approve needs a platform and at least one reference")
         state = build_state(repo)

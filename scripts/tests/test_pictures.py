@@ -86,8 +86,8 @@ class PicturesTest(unittest.TestCase):
 
     def test_a_shade_nobody_sees_is_not_a_change(self):
         first = self.file("a.png", png(20, 20, white))
-        near = self.file("b.png", png(20, 20, lambda x, y: (239, 255, 255)))
-        far = self.file("c.png", png(20, 20, lambda x, y: (238, 255, 255)))
+        near = self.file("b.png", png(20, 20, lambda x, y: (251, 255, 255)))
+        far = self.file("c.png", png(20, 20, lambda x, y: (250, 255, 255)))
         self.assertTrue(pictures.same(first, near))
         self.assertFalse(pictures.same(first, far))
 

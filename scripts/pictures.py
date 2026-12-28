@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import List, NamedTuple
 
 # How far a color may move, out of 255, before a pixel counts as different.
-COLOR_STEP = 16
+COLOR_STEP = 4
 # The share of different pixels under which two pictures show the same thing: enough for
 # a text cursor, too little for an icon or a word.
 TOLERANCE = 0.0002
