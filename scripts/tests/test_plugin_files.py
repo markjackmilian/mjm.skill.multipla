@@ -279,7 +279,7 @@ class SkillsTest(unittest.TestCase):
     def test_scripts_are_called_through_the_plugin_root(self):
         for name in self.ALL:
             text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
-            for script in re.findall(r"\S*(?:traceability|scaffold|platforms)\.py", text):
+            for script in re.findall(r"\S*(?:traceability|scaffold|platforms|visuals)\.py", text):
                 self.assertEqual(
                     script.lstrip('"'),
                     "${CLAUDE_PLUGIN_ROOT}/scripts/" + script.rsplit("/", 1)[-1],
@@ -340,6 +340,75 @@ class SkillsTest(unittest.TestCase):
         self.assertIn("What the rule says beyond the regression scenario gets a scenario of its own", step)
         reports = text[text.index("### 5. Handle the reports"):text.index("### 6. Check and commit")]
         self.assertIn("write the answer into the spec, the rule as well as the scenario", reports)
+
+    def test_feature_and_fix_share_the_section_on_the_look(self):
+        section = self.shared("## The look of the screens", "\n## Working branch")
+        self.assertIn('"${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" .', section)
+        self.assertIn("`multipla:%s`" % p.REVIEWER_AGENT, section)
+        self.assertIn("After three rounds on the same reference stop correcting", section)
+        self.assertIn("Only the user approves a look, also when the reviewer found nothing", section)
+        for label in ("approvato", "da rivedere", "cambiato", "manca"):
+            self.assertIn("`%s`" % label, section)
+        for name in ["feature", "fix"]:
+            text = self.skill(name)
+            self.assertIn("and so must the check of **The look of the screens**", text, name)
+            self.assertIn("until that check exits with 0 too. Then commit each", text, name)
+            self.assertIn("spec/brand/tokens.json, spec/ui/<screen>.md\n", text, name)
+
+    def test_the_accepted_looks_are_recorded_before_anything_runs_again(self):
+        section = self.shared("## The look of the screens", "\n## Working branch")
+        self.assertIn(
+            "before any new dispatch or test run, because a new run replaces the captures they saw",
+            section,
+        )
+        self.assertIn("show the page again afterwards", section)
+        self.assertLess(
+            section.index("--approve <platform key>"),
+            section.index("it goes back to step 3 in their words"),
+        )
+
+    def test_what_the_reviewer_left_unclear_is_settled_before_the_user_approves(self):
+        section = self.shared("## The look of the screens", "\n## Working branch")
+        self.assertIn('Read `Unclear` in every report, whatever the verdict says, "same" included', section)
+        self.assertIn("ask the user which one holds", section)
+        self.assertIn("`spec: look of <screen>`, and have the pair reviewed again", section)
+        self.assertIn("Never choose between picture and words yourself", section)
+        self.assertIn("A pair that was not compared is never shown as reviewed", section)
+        self.assertIn(
+            "A doubt of the reviewer about a difference is treated like the difference: a note for the user",
+            section,
+        )
+
+    def test_a_reference_error_is_corrected_where_the_message_says(self):
+        section = self.shared("## The look of the screens", "\n## Working branch")
+        self.assertIn(
+            "correct what the message names, wherever it says (a layout file, the `Reference` line "
+            "of a scenario or `trace/ui/notes.json`)",
+            section,
+        )
+        self.assertIn("changes what a screen should look like, it is the user's to approve", section)
+
+    def test_a_layout_file_needs_no_reference(self):
+        text = self.skill("feature")
+        self.assertIn("A screen with references has one table below the words", text)
+        self.assertNotIn("Below the words it has one table", text)
+
+    def test_feature_supersedes_a_reference_before_its_screen_changes(self):
+        text = self.skill("feature")
+        self.assertIn("change the words first", text)
+        self.assertIn('visuals.py" . --supersede <reference>', text)
+        self.assertIn("| `cart.full.light` | all | 393 x 852 | captured |", text)
+
+    def test_fix_treats_a_reference_as_the_check_of_a_look(self):
+        text = self.skill("fix")
+        self.assertIn("the reference already is its check: write no scenario", text)
+        self.assertIn("`Look: <reference>: <what the user saw>`", text)
+
+    def test_status_shows_the_looks_that_are_not_approved(self):
+        text = self.skill("status")
+        self.assertIn('"${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" .', text)
+        for label in ("| missing | There is no capture", "| to review |", "| changed |"):
+            self.assertIn(label, text)
 
     def skill(self, name):
         return (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")

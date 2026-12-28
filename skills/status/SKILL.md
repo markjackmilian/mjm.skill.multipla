@@ -47,4 +47,20 @@ Talk to the user in the language `conversation_language` names; when it is not s
 
    Exit code 2 means the repository itself is broken (no scenarios, a malformed scenario heading, a duplicated scenario ID, an unreadable file, a platform with no pack and no contract). Report the message as it is.
 
-6. Change nothing. This skill only reports.
+6. Then look at how the screens look:
+
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" .
+   ```
+
+   When it says that the app has no visual references, leave this out of the answer. Otherwise show the table and explain what is not approved. In Italian the labels are, in the order of the table below, `manca`, `da rivedere` and `cambiato`.
+
+   | Status | Meaning | Next step |
+   |---|---|---|
+   | missing | There is no capture to look at; the list under the table says why | `/multipla:feature`, which offers to realign the repository before anything else |
+   | to review | The user has not seen this look yet | `/multipla:feature`, which has it reviewed and asks for approval. `trace/ui/review.html` shows it now |
+   | changed | The screen, its reference or the brand changed after the approval | The same |
+
+   Exit code 2 means the references cannot be read. Report the message as it is.
+
+7. Change nothing. This skill only reports.

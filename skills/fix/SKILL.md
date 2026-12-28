@@ -12,7 +12,7 @@ A bug is a difference between what the app does and what it should do. The spec 
 1. **Spec first.** Every fix starts from a regression scenario in the spec: a new one, or the existing one that already describes the case.
 2. **Isolated agents.** Never describe one platform's code to another platform's agent.
 3. **Every platform gets the regression test**, including those where the bug was not seen. There it either passes at once, which proves the platform is not affected, or it reveals the same bug.
-4. **Done means aligned.** The traceability check must exit with 0.
+4. **Done means aligned.** The traceability check must exit with 0, and so must the check of **The look of the screens**.
 5. Never edit a test or app code yourself. Platform code belongs to the platform agents.
 
 ## Platforms and languages
@@ -43,6 +43,49 @@ Read what the check printed and act on each kind of problem. Dispatches use the 
 | `fail` | Dispatch that platform's agent with the ID under `Changed`. |
 | A test without a scenario | Dispatch that platform's agent with the scenario ID under `Removed`, or the test's name when it carries no ID. If the user wants the behaviour that test describes, it needs a scenario first, through `/multipla:feature`. |
 | Exit code 2 and no matrix | The repository itself is broken. Show the message and stop. |
+
+## The look of the screens
+
+A screen can have visual references: named pictures, such as `cart.full.light`, that say how it must look. Many repositories have none, and then this check exits with 0 and asks nothing. Run it after the matrix is green, before the platforms are committed:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" .
+```
+
+It exits with 0 when every look is approved, 1 when one is not, 2 when the references cannot be read: then correct what the message names, wherever it says (a layout file, the `Reference` line of a scenario or `trace/ui/notes.json`), and run it again. When the correction changes what a screen should look like, it is the user's to approve. The labels follow `spec_language`; in Italian they are `approvato`, `da rivedere`, `cambiato` and `manca`.
+
+When it exits with 1:
+
+1. **`missing`.** The list under the table says why. No scenario names the reference: add the line `- Reference: <reference>` to the scenario that reaches that state, or write that scenario, with the user's approval as for any change of the spec. No captures folder in the contract: add `"captures": "<platform key>/build/captures"` to that platform's contract in `multipla.json`, show it to the user and commit it as `chore: contract of <platform key>`. No capture, or one older than the code: run that platform's test command. Where a capture is still not there after the run, dispatch that platform's agent with the scenario under `Changed`.
+2. **`to review` and `changed`.** The list under the table gives the files of each pair. Start one `multipla:ui-reviewer` agent per pair, all in the same message, with this brief and nothing else:
+
+   ```
+   Repository: <absolute path>
+   Platform: <platform key>
+   Reference: <reference>
+   Picture: <the reference file of the list, or "none">
+   Capture: <the capture file of the list>
+   Layout: <the layout file of the list>
+   ```
+
+   Read `Unclear` in every report, whatever the verdict says, "same" included. When the picture and the words of the layout disagree, ask the user which one holds, correct `spec/ui/<screen>.md` (or the picture, when the user gives a new one), commit it as `spec: look of <screen>`, and have the pair reviewed again. Never choose between picture and words yourself. When a file was missing or could not be read, put that right and have the pair reviewed again. A pair that was not compared is never shown as reviewed. A doubt of the reviewer about a difference is treated like the difference: a note for the user.
+
+3. **Defects.** Dispatch the platform's agent again with `Implement: none`, `Changed: none`, `Removed: none` and one line `Look: <reference>: <the defects, in the words of the reviewer>` per reference, then run both checks again. After three rounds on the same reference stop correcting: the user decides.
+4. **What is left.** Keep each difference that remains for the user, the reviewer's allowed ones and the agent's `look:` notes too. Write them in the language the user talks:
+
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" . --note <platform key> <reference> "<difference>"
+   ```
+
+5. **The user approves.** Ask the user to open `trace/ui/review.html`, which shows every pair side by side with its differences. Only the user approves a look, also when the reviewer found nothing. First record what they accept, before any new dispatch or test run, because a new run replaces the captures they saw:
+
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" . --approve <platform key> <reference> <reference>
+   ```
+
+   Only then send back what they do not accept: it goes back to step 3 in their words, and show the page again afterwards.
+
+The approved captures are in `trace/ui/` and are committed with the report. An approval can also add a picture to `spec/ui/`: commit it as `spec: look of <screen>`.
 
 ## Working branch
 
@@ -89,6 +132,8 @@ Tell the user the class and why. For a spec gap, ask the user what the behaviour
 
 If a scenario for exactly this case already exists, do not add another: skip step 3, put the work on its branch as **Working branch** says, with that scenario's number, and dispatch in step 4 with `Implement: none` and that ID under `Changed`. If the agent of the platform where the bug was seen reports that the scenario does not reproduce it, come back to step 3 and write a scenario that does.
 
+**A bug in how a screen looks.** When the screen has a reference, compare the report with the words and the picture in `spec/ui/`. If the app contradicts them it is a platform bug, and the reference already is its check: write no scenario, put the work on its branch with the number of the scenario that names the reference, and dispatch the affected platform with `Implement: none`, `Changed: none`, `Removed: none` and `Look: <reference>: <what the user saw>`. If the app looks as the reference says, it is a spec error. A screen without a reference follows the table.
+
 ### 3. Regression scenario
 
 Add a scenario to the feature file it belongs to, with the next free ID (IDs are never reused):
@@ -129,9 +174,11 @@ Skills: <the skills the platform list gives for this platform, or "none">
 Implement: SC-<nnn>
 Changed: none
 Removed: none
-Read: spec/features/<file>, spec/product.md, spec/brand/tokens.json
+Read: spec/features/<file>, spec/product.md, spec/brand/tokens.json, spec/ui/<screen>.md
 Observed bug: <what the user saw, only in the brief of the platform where it was seen>
 ```
+
+Name `spec/ui/<screen>.md` under `Read` for every screen whose references the scenarios of the brief name, and leave it out when there is none.
 
 When step 2 found an existing scenario, the brief says `Implement: none` and `Changed: SC-<nnn>` instead.
 
@@ -166,7 +213,7 @@ Collect all questions, settle them in the spec, then dispatch again.
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 ```
 
-If the exit code is not 0, follow **When the check is not green**. When the exit code is 0, commit each platform that changed, with the first command once per platform, then the report. Skip a commit whose folder has no changes:
+If the exit code is not 0, follow **When the check is not green**. When the exit code is 0, do what **The look of the screens** says until that check exits with 0 too. Then commit each platform that changed, with the first command once per platform, then the report. Skip a commit whose folder has no changes:
 
 ```bash
 git add <platform key> && git commit -m "fix(<platform key>): SC-<nnn> <title>"

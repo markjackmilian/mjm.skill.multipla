@@ -12,7 +12,7 @@ Add or change behaviour, or the brand, by editing the functional spec. The platf
 1. **Spec first.** No production code changes without a scenario or a brand token that asks for it.
 2. **Isolated agents.** Each platform agent reads the spec and its own folder only. Never paste one platform's code or decisions into another agent's brief.
 3. **Ambiguity is settled in the spec.** When an agent asks a question, the answer goes into the spec and applies to every platform.
-4. **Done means aligned.** The traceability check must exit with 0.
+4. **Done means aligned.** The traceability check must exit with 0, and so must the check of **The look of the screens**.
 5. Never edit a test or app code yourself to make the matrix green. Platform code belongs to the platform agents.
 
 ## Platforms and languages
@@ -43,6 +43,49 @@ Read what the check printed and act on each kind of problem. Dispatches use the 
 | `fail` | Dispatch that platform's agent with the ID under `Changed`. |
 | A test without a scenario | Dispatch that platform's agent with the scenario ID under `Removed`, or the test's name when it carries no ID. If the user wants the behaviour that test describes, it needs a scenario first, through `/multipla:feature`. |
 | Exit code 2 and no matrix | The repository itself is broken. Show the message and stop. |
+
+## The look of the screens
+
+A screen can have visual references: named pictures, such as `cart.full.light`, that say how it must look. Many repositories have none, and then this check exits with 0 and asks nothing. Run it after the matrix is green, before the platforms are committed:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" .
+```
+
+It exits with 0 when every look is approved, 1 when one is not, 2 when the references cannot be read: then correct what the message names, wherever it says (a layout file, the `Reference` line of a scenario or `trace/ui/notes.json`), and run it again. When the correction changes what a screen should look like, it is the user's to approve. The labels follow `spec_language`; in Italian they are `approvato`, `da rivedere`, `cambiato` and `manca`.
+
+When it exits with 1:
+
+1. **`missing`.** The list under the table says why. No scenario names the reference: add the line `- Reference: <reference>` to the scenario that reaches that state, or write that scenario, with the user's approval as for any change of the spec. No captures folder in the contract: add `"captures": "<platform key>/build/captures"` to that platform's contract in `multipla.json`, show it to the user and commit it as `chore: contract of <platform key>`. No capture, or one older than the code: run that platform's test command. Where a capture is still not there after the run, dispatch that platform's agent with the scenario under `Changed`.
+2. **`to review` and `changed`.** The list under the table gives the files of each pair. Start one `multipla:ui-reviewer` agent per pair, all in the same message, with this brief and nothing else:
+
+   ```
+   Repository: <absolute path>
+   Platform: <platform key>
+   Reference: <reference>
+   Picture: <the reference file of the list, or "none">
+   Capture: <the capture file of the list>
+   Layout: <the layout file of the list>
+   ```
+
+   Read `Unclear` in every report, whatever the verdict says, "same" included. When the picture and the words of the layout disagree, ask the user which one holds, correct `spec/ui/<screen>.md` (or the picture, when the user gives a new one), commit it as `spec: look of <screen>`, and have the pair reviewed again. Never choose between picture and words yourself. When a file was missing or could not be read, put that right and have the pair reviewed again. A pair that was not compared is never shown as reviewed. A doubt of the reviewer about a difference is treated like the difference: a note for the user.
+
+3. **Defects.** Dispatch the platform's agent again with `Implement: none`, `Changed: none`, `Removed: none` and one line `Look: <reference>: <the defects, in the words of the reviewer>` per reference, then run both checks again. After three rounds on the same reference stop correcting: the user decides.
+4. **What is left.** Keep each difference that remains for the user, the reviewer's allowed ones and the agent's `look:` notes too. Write them in the language the user talks:
+
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" . --note <platform key> <reference> "<difference>"
+   ```
+
+5. **The user approves.** Ask the user to open `trace/ui/review.html`, which shows every pair side by side with its differences. Only the user approves a look, also when the reviewer found nothing. First record what they accept, before any new dispatch or test run, because a new run replaces the captures they saw:
+
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" . --approve <platform key> <reference> <reference>
+   ```
+
+   Only then send back what they do not accept: it goes back to step 3 in their words, and show the page again afterwards.
+
+The approved captures are in `trace/ui/` and are committed with the report. An approval can also add a picture to `spec/ui/`: commit it as `spec: look of <screen>`.
 
 ## Working branch
 
@@ -77,7 +120,7 @@ List the platforms as **Platforms and languages** says. Then run:
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 ```
 
-If the exit code is not 0, show the output and offer to realign the repository first, following **When the check is not green**. Commit that work as in step 7, with the message `fix(<platform key>): realign with the spec`, then come back to step 2 for what the user asked. Start a new feature on a repository that is not aligned only if the user chooses to.
+If the exit code is not 0, show the output and offer to realign the repository first, following **When the check is not green**. Commit that work as in step 7, with the message `fix(<platform key>): realign with the spec`, then come back to step 2 for what the user asked. Start a new feature on a repository that is not aligned only if the user chooses to. When the matrix is green, run the check of **The look of the screens** too, and offer the same when a look is not approved.
 
 ### 2. Functional dialogue
 
@@ -86,7 +129,7 @@ When only the brand changes, agree on the new token values and go to step 3; no 
 Read `spec/product.md` and the existing files in `spec/features/`. Talk about behaviour only: no frameworks, no layouts, no platform names. Ask one question at a time until you can write:
 
 - **Rules**: the business rules, one per line.
-- **Screens**: for each screen its content and its actions. Say what a screen holds and offers, not how it is arranged: each platform arranges it the way its users expect. Give every element a scenario touches or reads an identifier in backticks, such as `items.add`. Reuse existing identifiers for existing elements.
+- **Screens**: for each screen its content and its actions. Say what a screen holds and offers, not how it is arranged: each platform arranges it the way its users expect, unless the screen has a reference. Give every element a scenario touches or reads an identifier in backticks, such as `items.add`. Reuse existing identifiers for existing elements.
 - **Scenarios**: one per behaviour, each with starting data, steps and expected result.
 
 Write section titles and scenario keywords in the language set by `spec_language`, as the existing feature files do.
@@ -95,7 +138,8 @@ Write section titles and scenario keywords in the language set by `spec_language
 
 - A new feature goes in `spec/features/F-<nnn>-<slug>.md`, numbered after the highest existing feature.
 - A change edits the existing feature file. Change the text of a scenario when its behaviour changes; keep its ID.
-- A brand change edits `spec/brand/tokens.json`.
+- A brand change edits `spec/brand/tokens.json`, or the icons, images and fonts in `spec/brand/assets/`. Besides the four colors the tokens can hold, when the product needs them, more named colors with their `light` and `dark` values, and these groups, in logical units: `"text": {"title": {"size": 28, "weight": 700}}`, `"spacing": {"screen": 16}`, `"corners": {"card": 12}`.
+- A screen gets a visual reference only when the user wants its look decided, for example because they give a picture of it. See **References** below.
 - A new scenario takes the next free ID. IDs are never reused, including IDs of scenarios deleted in the past. Find the highest ID ever used with:
 
   ```bash
@@ -104,6 +148,25 @@ Write section titles and scenario keywords in the language set by `spec_language
 
 - Scenario headings have the form `### SC-<nnn> <title>`.
 - A scenario that exists on some platforms only (for example a system gesture the others do not have) carries the line `- Platforms: <platform key>, <platform key>`, with the keys of the platforms it applies to (`- Piattaforme: ...` in an Italian spec; in any other language keep the word `Platforms`). Use it only then.
+
+**References.** `spec/ui/<screen>.md` says in words how the screen is arranged: the order of its elements, what stands out, what scrolls and what stays in place. A screen with references has one table below the words, whose last column and the word `all` stay in English in every language:
+
+```markdown
+| Reference | Platforms | Device | Source |
+|---|---|---|---|
+| `cart.full.light` | all | 393 x 852 | captured |
+```
+
+- The name is `<screen>.<state>.<light or dark>`; the screen is the name of the file. `Platforms` is `all` or a list of platform keys. `Device` is the logical size of the device in the picture.
+- `captured`: a picture shows the look. It is `spec/ui/<screen>/<state>.<mode>.png`, or `<state>.<mode>.<platform key>.png` when a platform has one of its own. `reconstructed`: there is no picture and the words decide.
+- The scenario that brings the app to that state carries the line `- Reference: cart.full.light` (`- Riferimento: ...` in an Italian spec; in any other language keep the word `Reference`). Two scenarios are needed for the light and the dark mode of one state.
+- **When a change alters the look of a screen that has references**, change the words first. Then mark the references it touches, so that nobody follows the old pictures:
+
+  ```bash
+  python3 "${CLAUDE_PLUGIN_ROOT}/scripts/visuals.py" . --supersede <reference> <reference>
+  ```
+
+  Once the user approves the new look, each platform's capture becomes the picture of that platform. Put the scenarios that name those references under `Changed` in the briefs.
 
 Check every scenario before showing it:
 
@@ -145,10 +208,12 @@ Implement: <new scenario IDs that apply to this platform, or "none">
 Changed: <IDs whose text changed, or whose test fails or cannot run, or "none">
 Removed: <IDs deleted from the spec or that no longer apply to this platform, or names of tests without a scenario, or "none">
 Brand: changed
-Read: spec/features/<file>, spec/product.md, spec/brand/tokens.json
+Read: spec/features/<file>, spec/product.md, spec/brand/tokens.json, spec/ui/<screen>.md
 ```
 
-Include the `Brand: changed` line only when this change edited `spec/brand/tokens.json`, and then dispatch every active platform, even when its three lists are all `none`. For a brand-only change, leave the feature file out of `Read`. Without a brand change, leave out a platform when all three lists would be `none` for it.
+Name `spec/ui/<screen>.md` under `Read` for every screen whose references the scenarios of the brief name, and leave it out when there is none.
+
+Include the `Brand: changed` line only when this change edited `spec/brand/`, and then dispatch every active platform, even when its three lists are all `none`. For a brand-only change, leave the feature file out of `Read`. Without a brand change, leave out a platform when all three lists would be `none` for it.
 
 When the change restricts an existing scenario to some platforms with a `Platforms:` line, put its ID under `Removed` in the brief of every platform it no longer applies to, so that agent deletes its test.
 
@@ -180,7 +245,7 @@ Collect all questions, settle them in the spec, then dispatch again.
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/traceability.py" .
 ```
 
-If the exit code is not 0, follow **When the check is not green**. When it is 0, commit each active platform separately, with the first command once per platform, then the report. Skip a commit whose folder has no changes:
+If the exit code is not 0, follow **When the check is not green**. When it is 0, do what **The look of the screens** says until that check exits with 0 too. Then commit each active platform separately, with the first command once per platform, then the report. Skip a commit whose folder has no changes:
 
 ```bash
 git add <platform key> && git commit -m "feat(<platform key>): F-<nnn> <title>"
@@ -191,4 +256,4 @@ When only the brand changed, use `feat(<platform key>): brand <summary>` for the
 
 ### 8. Summary
 
-Tell the user: the scenarios added or changed, the brand change if there was one, the final matrix, the spec questions that came up and how they were settled, and anything that needed a manual decision. Name the branch the work is on and say that merging it is theirs to do.
+Tell the user: the scenarios added or changed, the brand change if there was one, the final matrix, the looks they approved, the spec questions that came up and how they were settled, and anything that needed a manual decision. Name the branch the work is on and say that merging it is theirs to do.
