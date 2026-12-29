@@ -15,8 +15,9 @@ The goal is a skill people can use on a real product, not a sketch of an idea. I
 | Creation | `init` | Asks the two languages, finds out what the product is, proposes the platforms that fit, checks the toolchains, scaffolds the spec and one native project per platform, proves the chain with one green scenario |
 | Evolution | `feature` | Turns a request into rules, screens and scenarios in the spec, gets approval, dispatches the platform agents, closes on a green matrix and, where the app has references, every look approved |
 | Maintenance | `fix` | Classifies a bug against the spec, writes the regression scenario, fixes every affected platform |
+| Creation, from an app that exists | `port` | Has the old app read, has the user decide what to keep, creates the repository through `init` and brings the features over one at a time through `feature` |
 | Any time | `status` | Rebuilds the matrix and explains each gap |
-| The way in | `go` | Looks at the folder and at the request, picks one of the four and continues with it |
+| The way in | `go` | Looks at the folder and at the request, picks one of the five and continues with it |
 
 The person using the plugin talks about behaviour, wording and brand. They should never have to write or read platform code to get a change done. Judge every change to this repository against that.
 
@@ -55,15 +56,16 @@ Every skill, agent and template exists to uphold these. A change that weakens on
 
 ```
 .claude-plugin/   plugin.json and marketplace.json: the repository is its own marketplace
-skills/           go: the way in; init, feature, fix, status: the orchestration, one SKILL.md each
+skills/           go: the way in; init, feature, fix, status, port: the orchestration, one SKILL.md each
+skills/port/ask-the-old-app.md   how `port` and `feature` look up an open point in the old app
 skills/init/platforms/   one setup guide per pack: what init asks, checks and writes for it
 skills/init/without-a-pack.md   the same for a platform without a pack, with the rules of the contract
-agents/           ios-swift.md, android-kotlin.md: one per pack; platform.md: the general agent; ui-reviewer.md: compares a capture with its reference
-scripts/          platforms.py (the packs and the contract), traceability.py (scenario by platform matrix), visuals.py (references, captures and approvals), pictures.py (compares two captures), scaffold.py (creates an app repository)
+agents/           ios-swift.md, android-kotlin.md: one per pack; platform.md: the general agent; ui-reviewer.md: compares a capture with its reference; reader.md: reads the old app of a port
+scripts/          platforms.py (the packs and the contract), traceability.py (scenario by platform matrix), visuals.py (references, captures and approvals), pictures.py (compares two captures), porting.py (the map of a port), old_app.py (reads the folder of an old app), scaffold.py (creates an app repository)
 scripts/tests/    unit tests for the scripts, the templates and the text of skills and agents
-evals/            the eval suite: one folder per case, and _fixtures/ with the app repository the cases start from
+evals/            the eval suite: one folder per case, and _fixtures/ with the app repository the cases start from and two old apps, which are only read
 templates/        spec/<language>/, one folder per pack, and repo/CLAUDE.md, which sends the requests made in an app repository to `go`: what scaffold.py copies
-docs/superpowers/ the design and plan of v0.1, in Italian, a record that is not kept in sync; and, in English, the design of the port of an existing app with its first plan, the visual references
+docs/superpowers/ the design and plan of v0.1, in Italian, a record that is not kept in sync; and, in English, the design of the port of an existing app with its two plans, the visual references and the port
 ```
 
 ## Commands
@@ -82,6 +84,8 @@ A pass counts only while it is fresh. `traceability.py` marks a cell `outdated` 
 
 `scripts/visuals.py <app repo>` exits with 0 when every visual reference is approved, or there is none, 1 when one is not, 2 when `spec/ui/` or a record is broken. A reference is a row of the table in `spec/ui/<screen>.md`; a scenario names it with a `- Reference:` line, and its test leaves a capture in the folder the contract calls `captures`, an optional field. `--note` keeps a difference for the review page, `--approve` stores the capture the user accepted in `trace/ui/` with a digest of the picture, the layout and the tokens, and `--supersede` marks a reference whose look is about to change: it renames the shared picture to `<state>.<mode>.superseded.png` and deletes those of single platforms. So a shared picture found beside a superseded reference is a new one, and the script exits with 2 and says what to do. A new picture for every platform goes through `--supersede` first; the procedure is in the shared section on the look of `feature` and `fix`. The script compares only two captures of one platform, never a capture with a picture of another app: the `ui-reviewer` agent finds those differences and the user decides.
 
+`scripts/porting.py <app repo>` exits with 0 when a port is complete or closed, 1 when something is open, 2 when the map or the repository is broken. `port/map.json` holds one entry per thing the old app does, with its evidence, the user's decision and what covers it. Only the script writes it: `--join` takes in what the readers wrote and gives the IDs, `--decide` and `--cover` the rest, and `--close` turns the map into a record that is not checked again. The script and the reader never write in the old app, and `--join` refuses when a file of it changed while it was read. The path of the old app is in `port/.source`, out of git.
+
 `scripts/platforms.py catalog` prints the packs, the kind of machine each builds on and where the guides are, for `init`. `scripts/platforms.py active <app repo>` prints the platforms of a repository with their agent, test command and logs, and its two languages; `feature`, `fix` and `status` start from it, and the `Skills` line of every brief comes from it. It resolves each platform to its pack or to the contract in `multipla.json`, and it is the only place that does.
 
 ## Working here
@@ -90,6 +94,8 @@ A pass counts only while it is fresh. `traceability.py` marks a cell `outdated` 
 - **Skills and agents are prose that Claude executes.** Their wording is the behaviour. `scripts/tests/test_plugin_files.py` pins the sentences that matter; when you add a rule to a skill or an agent, add the assertion first.
 - `feature` and `fix` share their "not green" section and their section on the look of the screens word for word, and `feature`, `fix` and `status` share their "Platforms and languages" section. Tests check both. Change the copies together.
 - **`go` only chooses.** It does none of the work of the skill it picks, and repeats none of its checks. A rule about how a feature or a fix is done goes in that skill, never in `go`.
+- **Only the `reader` sees an old app.** No platform agent, brief or file of `spec/` names it or `port/`: what the platforms need goes through the spec. No text of the port lists frameworks, and tests check both. A guide for one framework is added only when a real port shows the need.
+- **A reference enters `spec/ui/` with the feature that builds it.** `feature` and `fix` close only when every reference is approved, so one that is there too early blocks them all.
 - **No skill names a platform**, its agent or its tools. What is true of one platform only goes in its pack: the catalog entry, the setup guide, the template or the agent.
 - **The three platform agents share their `Skills` section and their section on the look word for word**, and all three have `Skill` among their tools: without it an agent cannot invoke a skill. A test checks both.
 - **The three platform agents share their work cycle.** A pack changes how a platform is built, never how a scenario is handled; a test pins the sentences that must stay in all three. Change them together.
@@ -133,7 +139,7 @@ A third run put a pack beside a platform without one: the same product as an iPh
 - **Settling choices costs rounds.** A feature asked as "the minimum" went from 11 to 16 scenarios in three rounds of agents, and each round brought a new choice. The skills now leave out what only one platform can have, and leave the spec alone when the user says a point may differ. `feature` and `fix` still commit the platform code only after the choices are settled, so an interrupted session loses nothing but leaves it uncommitted.
 - **A session that ends while an agent is working loses that agent's report.** It happened because the run was driven without a terminal. The orchestrator recovered by running the tests again and reading the code.
 
-An eval suite, in `evals/`, now repeats part of this on every change: eight cases at first and ten now, one turn each, on a fixture with one command-line platform. The ninth has the reviewer of the looks compare two drawn pictures; the tenth asks in plain words for a screen to look like a picture. The first runs of the eight, three per case on Sonnet, showed:
+An eval suite, in `evals/`, now repeats part of this on every change: eight cases at first and fifteen now, one turn each, on a fixture with one command-line platform. The ninth has the reviewer of the looks compare two drawn pictures; the tenth asks in plain words for a screen to look like a picture; the last five are on the port, two of them with the reader on invented old apps. The first runs of the eight, three per case on Sonnet, showed:
 
 - **Plain words reached the right skill on the descriptions alone**, 15 runs out of 15: a new behaviour, a bug, a question on the state, a new app in an empty folder, an interrupted creation. A request that had nothing to do with the plugin started none of its skills. "How are things?" alone did not reach `status`; a question that names the app or the spec did.
 - **Without the plugin the same bug report changed the app code**, 3 runs out of 3. With it, every run compared the report with the spec first and left the next move to the user.
@@ -142,7 +148,7 @@ An eval suite, in `evals/`, now repeats part of this on every change: eight case
 - **Where the spec was silent the agent wrote a `choice:` line every time, and the choices differed**: asked to remove a plant, one run refused an unknown name with an error and two ignored it. That is the divergence between platforms, seen between runs of one agent.
 - **The agent did not read the other platform's folder or edit the spec**, as far as its tool calls show; what a shell command read is not checked.
 
-The suite does not cover what happens after the user's answer, a whole feature from the approval to the commit, or the packs. On 0.3.0 before its final review, the nine cases ran three times each and 26 runs of 27 passed; the one that failed was a correct report the grading model marked wrong.
+The suite does not cover what happens after the user's answer, a whole feature from the approval to the commit, or the packs. On 0.3.0 before its final review, the nine cases ran three times each and 26 runs of 27 passed; the one that failed was a correct report the grading model marked wrong. On 0.4.0 the fifteen ran twice each and all passed.
 
 A fourth run, on the fixture of the evals with Sonnet and the maintainer's assistant playing the person, tried what 0.2.1 added: a feature that rewords an existing scenario, a fix started over an uncommitted edit, and a session that closed right after the spec was committed. All three closed green and committed, on one command-line platform. What it showed:
 
@@ -165,11 +171,25 @@ A fifth run tried the visual references of 0.3.0 on the two packs: one booking s
 - **A color changed by hand on one platform was fixed there only**, without a scenario, and the look was approved again by itself, because the capture was the approved one once more.
 - **Some of these corrections were tried again.** They were in force for the last two cases, the button and the color, in new sessions: the session touched only what was asked, reviewers put their doubts under `Unclear`, and one defect took one round.
 
+A sixth run ported an existing app with 0.4.0 before its release: a small public sample made with a cross-platform framework, rebuilt with both packs from pictures of its iPhone version. Sonnet ran the sessions, the maintainer's assistant typed the messages, the maintainer looked at the screens and decided. Four features closed green: 106 entries (54 kept, 33 changed, 19 dropped), 122 scenarios, 18 looks on each platform, no hand-written code, a day and 58 dollars at API prices. The result is the repository `multipla-example-port`. What it showed:
+
+- **It resumed.** A new session told only "let's go on" found the feature that was interrupted, gave the agents only what was missing.
+- **A green matrix and twelve reviews without a defect hid an app that could not be swiped back.** The iOS agent had stacked its screens by hand. Nothing in the spec or in a capture speaks of the gestures of the system: the agents now use the platform's navigation and try the way back on the running app.
+- **What no words name does not exist.** The icons the user had kept were in `spec/brand/assets/` and both agents used those of the system. With the glyphs named and the values measured in the words, the first captures were close: six rounds for the first feature, three for the second, one for the third.
+- **Numbers taken from the code or from a reviewer were often wrong**: the space around a thing counted as its size, a color estimated by eye. The words of a look are now measured on the pictures.
+- **An answer that lived in the conversation was asked again** by the next session. Answers now go in the draft.
+- **A decision stood on a reading the study had corrected**, and nobody said so. It is now asked again.
+- **The same date in two languages, with every scenario green**: the test computed its text as the app did. Expected texts are now written by hand, and what follows the device is stated.
+- **The inventory misses what no single line says.** Of 142 behaviours listed by hand it had 89 in full, 23 in part, 29 not at all and one wrong: effects on other screens, unsaved changes, absences, failures. The study of a feature added little there. The reader now looks for these kinds on purpose; the measure was not taken again.
+- **The time went in the test suites**, up to 47 minutes for one platform, whole at every correction. `run-tests.sh` of the packs now takes scenario IDs.
+
 Still unknown:
 
 - **A platform with a real window, without a pack.** Every platform without a pack so far used a terminal. On macOS a windowed interface test needs Automation Mode, which only the owner of the machine can turn on.
-- **Two platforms without a pack**, and a product of many screens or of more than a couple of dozen scenarios.
-- **Visual references beyond one screen and one device size**, and on a platform without a pack. Colors and text sizes that neither the tokens nor the words give are estimated from the picture, by each agent on its own.
+- **Two platforms without a pack.**
+- **Whether the corrections of the sixth run hold.** None has been through another port.
+- **The port of a larger app**, of one made with another framework, or with a platform the old app never ran on.
+- **Visual references beyond one device size**, and on a platform without a pack.
 - **The rules on the launch of the app, on the SwiftUI start and on deleted tests** have not met a real case since they were written.
 - **A person who is not the author.** No run had one: the maintainer's assistant has played the person since the second.
 - The orchestrator decides the contract of a platform without a pack from what it knows. A wrong pattern in `test_name` shows up as tests without a scenario or as scenarios that stay `missing`, not as an error.

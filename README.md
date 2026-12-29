@@ -4,7 +4,7 @@ One functional spec, one native app per platform.
 
 Cross-platform frameworks share code to save cost, and pay for it with an abstraction layer over the native APIs. `multipla` shares the **spec** instead. A Claude Code agent per platform writes the native code, and acceptance scenarios with stable IDs keep the platforms aligned.
 
-It is a Claude Code plugin that covers the whole life of the product: it creates the repository, adds and changes features, and fixes bugs. You talk about behaviour, wording and brand. The agents write and test the platform code.
+It is a Claude Code plugin that covers the whole life of the product: it creates the repository, from an idea or from an app you already have, adds and changes features, and fixes bugs. You talk about behaviour, wording and brand. The agents write and test the platform code.
 
 ## Install
 
@@ -160,6 +160,7 @@ The commands it chooses among can also be typed directly:
 | Phase | Command | Use it to |
 |---|---|---|
 | Creation | `/multipla:init` | Create a new app repository: languages, discovery, platform proposal, toolchain check, scaffold, first green matrix |
+| Creation, from an app you have | `/multipla:port` | Rebuild an existing app as native ones: inventory, your decisions, one feature at a time |
 | Evolution | `/multipla:feature` | Add or change behaviour, the look of a screen or the brand, starting from the spec |
 | Maintenance | `/multipla:fix` | Classify a bug against the spec, add a regression scenario, fix it |
 | Any time | `/multipla:status` | Show the matrix and explain every gap |
@@ -176,6 +177,22 @@ Run `/multipla:init` in an empty folder. It goes through these steps:
 6. **Product and brand.** It drafts the product description from what you said in the discovery, and reviews the brand tokens with you.
 
 Until the configuration is written, init keeps your answers in `multipla-init.md`. If it is interrupted, for example because a toolchain has to be installed, run `/multipla:init` again in the same folder and it resumes from there. The file is never committed and init removes it at the end.
+
+### Porting an app you already have
+
+Run `/multipla:port` in an empty folder, or say to `/multipla:go` that you want an existing app rebuilt. It does not depend on the framework, because the code is not translated: the old app is read, and what it does becomes the spec.
+
+1. **Inventory.** A reader agent goes through the old app and lists what it does and how it looks, each point with the place in the code that proves it. The old app is never changed, and its path stays out of git.
+2. **Decisions.** You see the inventory in plain words and choose, by feature, what to keep, change or drop. What looks like a defect is asked, not copied.
+3. **Pictures.** You take pictures of the old app, with invented data. They become the visual references of the new one, so that the screens come out nearly identical.
+4. **Creation**, as for a new app: the platforms can be others than the old ones.
+5. **One feature at a time**, through `/multipla:feature`: you approve the spec of each one and its screens on each platform. It is all on one branch, `port/<name>`.
+
+`port/map.json` records what was found, what you decided and which scenarios cover it. The port is closed when nothing in it is open. A port that is interrupted goes on from there: ask to go on with it.
+
+An app ported this way, with its spec, its history and the old and new screens side by side, is in [multipla-example-port](https://github.com/markjackmilian/multipla-example-port).
+
+This version ports apps that work on the device alone. A server, an outside sign-in, data already on people's devices, the update of an app already in a store, more than one language and animations are recognised in the inventory and said before anything is created.
 
 ### Adding or changing a feature
 
@@ -230,13 +247,15 @@ You need the toolchain only for the platforms you choose.
 - iOS: Xcode 16 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen), an iOS simulator
 - Android: JDK 17 to 24 (21 recommended; the pinned Gradle 8.14 does not run on newer JDKs), the Android SDK with platform-tools, platform 36 and Build-Tools 35.0.0 (Gradle downloads the Build-Tools on the first build if they are missing), an emulator image
 
-## Limits of version 0.3
+## Limits of version 0.4
 
 Version 0.1 was run end to end once, on a small shopping-list app: 22 scenarios on both mobile platforms, through creation, a feature change and one fix. That run closed green without hand-written code, and it showed some of the limits below.
 
 Version 0.2 replaced the fixed mobile wizard with the two languages, the discovery, the platform proposal, the contract and the platforms without a pack. It was run end to end once on the smallest case: a command-line app for macOS, one platform without a pack, with one skill of the owner's for the agent, through creation, a feature of nine scenarios and one fix. A third run put the iOS pack beside that command-line platform, through creation, a feature and a fix, 17 scenarios. Both closed green without hand-written code.
 
 Version 0.3 added the visual references. They were run end to end once, on one booking screen of an existing cross-platform app, built from two pictures of it on both packs: creation, a feature, a change of the look and a bug of the look, 17 scenarios. It closed green, with four looks approved and no hand-written code.
+
+Version 0.4 added the port of an existing app. It was run end to end once, on a small public sample made with a cross-platform framework, rebuilt with both packs from pictures of its iPhone version: 106 entries in the inventory, 122 scenarios, nine states of its screens in light and dark, 58 dollars of Sonnet at API prices, a day. It closed green without hand-written code. What the run showed was then corrected in the skills and the agents, and those corrections have not been through another port.
 
 - Only iOS and Android have a pack. The one platform built without a pack so far is a command-line app, the easiest interface to test: a desktop or web interface without a pack is untried.
 - No product has yet had two platforms without a pack.
@@ -251,11 +270,13 @@ Version 0.3 added the visual references. They were run end to end once, on one b
 - Agents are told to return a question when the spec is unclear. In both runs of version 0.2 an agent chose instead and wrote the choice in its report notes. The skills now take such a note back to you and into the spec. In the third run this caught a difference between two platforms that the matrix showed as green, and it cost extra rounds of agents: say that a point may differ between platforms when it does not matter to you.
 - The matrix reads the results of the last test run. It says `outdated` when a file of the platform changed since then, and it relies on git to tell the platform's files from build output: without git it looks at the test files only.
 - Only the text of the scenarios is followed. A change to a rule, a screen or a brand token that touches no scenario makes nothing `outdated`: if it was interrupted before the agents worked on it, the matrix does not show it. A screen with references is different: its approval lapses when the layout, the picture or the tokens change.
-- Visual references are new in version 0.3. They were tried on one full screen, on both packs. A platform without a pack, and a product of many screens, are untried.
+- Visual references were tried on two products, both on the two packs: one full screen, then nine states of six screens. A platform without a pack is untried.
+- An inventory can miss a rule and nobody notices: the check finds the files nobody accounted for, not what is missing from a file that was read. Against a list of 142 behaviours made by hand, the first reading of the sample had 89 in full and 23 in part. Use the new app beside the old one before you trust it.
+- The port was tried on one small app that works on the device alone. A large one, and another framework, are untried.
 - Colors and text sizes that neither the tokens nor the words give are estimated from the picture, by each agent on its own.
 - What a capture leaves out, such as the status bar, is not compared: look at the running app too.
 - A reference is compared on one device, the one the tests run on. Other screen sizes, larger text and the states between two references are not looked at.
-- Test runs take minutes. The skills and agents run them in the background and wait.
+- Test runs take minutes, and grow with the scenarios: 122 on an iPhone simulator took over 20. The skills and agents run them in the background and wait. While an agent works it runs only the tests it needs, where `run-tests.sh` takes scenario IDs: a repository created before version 0.4 does not have it.
 - The platforms are chosen at init. Adding one to an existing repository is not possible yet, so a product cannot start on one family and reach another later.
 - A repository created with version 0.1 has no `conversation_language` in `multipla.json`. The commands then talk in the language you write in; add the field to fix the language.
 - No shared API contracts, no CI setup, no store release.
