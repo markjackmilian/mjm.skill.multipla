@@ -344,7 +344,8 @@ class NothingRunsTest(OldAppCase):
         self.commit()
         git_folder = inner / ".git"
         git_folder.rename(self.base / "kept")
-        self.assertIsNone(o.uncommitted(self.old))
+        self.assertEqual(o.uncommitted(self.old), ["shared/cart.x"])
+        self.assertEqual(o.changed_since(self.old, o.commit_of(self.old)), ["shared/cart.x"])
         self.assertIsNone(o.commit_of(inner))
         self.assertEqual(o.files_of(inner), ["cart.x"])
         self.assertEqual(o.files_of(self.old), ["art/logo.png", "lib/cart.x", "shared/cart.x"])
@@ -353,6 +354,19 @@ class NothingRunsTest(OldAppCase):
         self.assertEqual(o.uncommitted(self.old), [])
         inner.rmdir()
         self.assertIsNotNone(o.uncommitted(self.old))
+
+    def test_a_repository_that_works_on_another_folder_says_nothing_of_this_one(self):
+        """git would compare, and read, files that are not of the old app."""
+        elsewhere = self.base / "elsewhere"
+        put(elsewhere, "secret.x", "a secret\n")
+        self.commit()
+        self.git("config", "core.worktree", str(elsewhere))
+        self.assertIsNone(o.commit_of(self.old))
+        self.assertIsNone(o.uncommitted(self.old))
+        self.assertEqual(o.files_of(self.old), ["art/logo.png", "lib/cart.x"])
+        self.git("config", "core.worktree", str(self.old))
+        self.assertEqual(o.uncommitted(self.old), [])
+        self.assertEqual(o.uncommitted(self.old / "lib"), [])
 
     def test_a_repository_the_old_app_never_added_is_new_file_by_file(self):
         self.commit()

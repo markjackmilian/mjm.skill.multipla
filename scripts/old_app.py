@@ -114,8 +114,13 @@ def listed(old: Path, *options: str) -> Optional[List[str]]:
     """The names git ls-files gives in this folder, or None when git cannot say.
 
     In a submodule without a repository of its own git answers for the larger one, and gives the
-    submodule itself, as ./ or ../: that is no name in this folder.
+    submodule itself, as ./ or ../: that is no name in this folder. A repository can also be told to
+    work on another folder: what it says is not about this one.
     """
+    top = git(old, "rev-parse", "--show-toplevel")
+    root = Path(top[0].rstrip("\n")).resolve() if top else None
+    if root is None or (root != old.resolve() and root not in old.resolve().parents):
+        return None
     names = git(old, "ls-files", "-z", *options)
     return names and [name for name in names if not name.startswith(("./", "../"))]
 
@@ -168,6 +173,10 @@ def uncommitted(old: Path) -> Optional[List[str]]:
         else:
             names.add(name)
     for submodule in submodules:
+        if not os.path.lexists(str(old / submodule / ".git")):
+            # Never fetched, and yet it holds something: git follows none of it.
+            names.update("%s/%s" % (submodule, inner) for inner in names_in(old / submodule))
+            continue
         within = uncommitted(old / submodule)
         if within is None:
             return None
