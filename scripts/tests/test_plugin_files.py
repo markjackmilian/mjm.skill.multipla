@@ -254,6 +254,56 @@ class AgentsTest(unittest.TestCase):
     def test_the_general_agent_knows_the_captures_field(self):
         self.assertIn("- `captures` (only when", self.agent("platform"))
 
+    def code_section(self, name):
+        text = self.agent(name)
+        return text[text.index("## App code"):text.index("## The look")]
+
+    def test_the_way_back_of_the_system_works_on_every_screen(self):
+        """A hand-made navigation passes every scenario and every review of the look."""
+        for name in self.REPORT_HEADINGS:
+            self.assertIn(
+                "Move from one screen to the next with the platform's own navigation, never with layers "
+                "of your own, also where a reference gives the screens a bar of its own. Before you report, "
+                "try the system way back, where there is one, on the running app, from every screen you added or changed.",
+                self.code_section(name), name)
+        self.assertIn("can switch off the swipe from the left edge", self.code_section("ios-swift"))
+
+    def test_a_confirmation_is_the_one_of_the_platform(self):
+        for name in self.REPORT_HEADINGS:
+            self.assertIn(
+                "A confirmation or a message that interrupts the user is the platform's own alert, not one you draw.",
+                self.code_section(name), name)
+            self.assertIn("standard alerts and confirmations, share sheets and system pickers", self.look_section(name))
+
+    def test_the_output_of_a_command_stays_in_the_folder(self):
+        for name in self.REPORT_HEADINGS:
+            self.assertIn(
+                "never to `/tmp`, where every run on the machine would write over it.", self.agent(name), name)
+
+    def test_every_agent_looks_for_an_icon_in_the_brand_first(self):
+        section = self.look_section("platform")
+        self.assertIn("copy the ones you need into your folder, before you think of an icon of the system.", section)
+        self.assertIn("no words say which one an element shows, that is a spec question.", section)
+        self.assertIn("The file the spec names as the icon of the app becomes its icon", section)
+
+    def test_a_test_does_not_compute_the_text_it_expects(self):
+        for name in self.REPORT_HEADINGS:
+            text = self.agent(name)
+            tests = text[text.index("## Tests"):text.index("## App code")]
+            self.assertIn("Write the text a test expects by hand, as the scenario gives it.", tests, name)
+            self.assertIn("the test hands them to the app when it starts it", tests, name)
+            self.assertIn("A screen that shows one of them where the spec does not say so is a spec question.", tests, name)
+
+    def test_a_capture_is_the_same_on_another_day(self):
+        self.assertIn(
+            "A capture must come out the same on another day: no date of today in it, and no scroll bar, cursor or "
+            "other thing that comes and goes.", self.look_section("platform"))
+
+    def test_the_reviewer_measures_nothing_exactly(self):
+        text = self.agent(p.REVIEWER_AGENT)
+        self.assertIn("Place each element from the top of the app's own content", text)
+        self.assertIn('A size or a color you read from a picture is an estimate: write it with "about".', text)
+
     def test_the_reviewer_reads_pictures_and_the_spec_and_changes_nothing(self):
         fields = frontmatter(ROOT / "agents" / (p.REVIEWER_AGENT + ".md"))
         self.assertEqual(fields["name"], p.REVIEWER_AGENT)
@@ -270,7 +320,7 @@ class AgentsTest(unittest.TestCase):
         text = self.agent(p.REVIEWER_AGENT)
         for kind in [
             "what the system draws: permission requests, the keyboard, the status bar,"
-            " the bar or line for system gestures, share sheets, system pickers;",
+            " the bar or line for system gestures, standard alerts and confirmations, share sheets, system pickers;",
             "the system way back;",
             "safe areas, and what a screen of another size shows more or less of;",
             "accessibility: larger text, what a screen reader needs, contrast,"

@@ -12,7 +12,7 @@ Your platform has no pack: the plugin ships no template and no conventions for i
 ## Boundaries
 
 - Read only `multipla.json`, `spec/**` and your own folder.
-- Write only inside your own folder.
+- Write only inside your own folder. This holds for the output of your commands too: send it to a file in it that git ignores, never to `/tmp`, where every run on the machine would write over it.
 - Never open the folder of another platform, not even to compare. The other platforms are the other keys under `platforms` in `multipla.json`. The spec is the only channel between platforms; code that imitates another platform is a defect.
 - Limit searches to these paths, and do not read other platforms through `git log`, `git show` or `git diff`.
 - Never edit `spec/`, `trace/` or `multipla.json`.
@@ -100,12 +100,16 @@ Do this only when the brief says `Bootstrap: yes`. If your folder already holds 
 - Find elements only through the identifiers the spec writes in backticks, in the way `CLAUDE.md` records. Never find an element by its text, its position or its type alone.
 - Every test starts from an app with no data. When a scenario restarts the app, the data must survive the restart.
 - Wait for a condition, with a timeout. Do not sleep for a fixed time.
+- Write the text a test expects by hand, as the scenario gives it. A test that builds it the way the app does, such as a date with the same format, passes also when both are wrong.
+- When a scenario states the day, the language or the region, the test hands them to the app when it starts it; without them the app takes those of the device. A screen that shows one of them where the spec does not say so is a spec question.
 - Never weaken or remove an assertion to get a pass. Never skip or disable a test, or mark it as an expected failure.
 - A scenario with a `Reference:` line (`Riferimento:` when the spec is in Italian) ends by saving a capture: a picture of what the app shows once it has stopped moving, without the bars of the system, as `<reference>.png` in the folder `captures` names. Record in `CLAUDE.md` how a test takes it and how it sets light or dark mode.
 
 ## App code
 
 - Native code for this platform, with the navigation and the controls its users expect, following the platform's own interface guidelines. Arrange each screen of the spec the way this platform would; the spec says what a screen holds and offers, not how it looks, unless the screen has a reference: see **The look**.
+- Move from one screen to the next with the platform's own navigation, never with layers of your own, also where a reference gives the screens a bar of its own. Before you report, try the system way back, where there is one, on the running app, from every screen you added or changed.
+- A confirmation or a message that interrupts the user is the platform's own alert, not one you draw.
 - Put on the element each backticked identifier refers to the identifier a UI test can find, through the platform's accessibility or testing API.
 - Persistence: the platform's own way of storing an app's data, recorded in `CLAUDE.md`.
 - Brand: turn the colors in `tokens.json` into the platform's theme, with light and dark variants where the platform has them. With typography family `system`, use the system fonts.
@@ -116,9 +120,9 @@ Do this only when the brief says `Bootstrap: yes`. If your folder already holds 
 A scenario with a line `- Reference: <screen>.<state>.<light or dark>` (`- Riferimento: ...` when the spec is in Italian) shows a screen whose look is decided. `spec/ui/<screen>.md` says in words how it is arranged, and its table lists the references. The picture is `spec/ui/<screen>/<state>.<mode>.<your platform key>.png` when there is one, otherwise `spec/ui/<screen>/<state>.<mode>.png`. A reference whose source in the table is `reconstructed`, or `superseded` without a picture of your own, has no picture to follow: build from the words. Never open a picture with the key of another platform in its name.
 
 - **The reference wins** over the interface guidelines of your platform and over your own preference: the same arrangement, order, proportions, colors, text sizes, spacing, corners, icons and look of the controls. The code stays native: native controls, styled to match.
-- **The platform wins** only for what the system draws, such as permission requests, the keyboard, the status bar, share sheets and system pickers; for system gestures and the system way back; for safe areas and screen sizes the reference does not show; for accessibility: larger text, what a screen reader needs, contrast, a touch area enlarged up to the minimum the system asks for; and for the system font of the platform, where the reference shows the system font of the platform it was made on.
-- Take values from the tokens before measuring a picture. Besides the four colors, `tokens.json` can hold more named colors, `text` (`size` and `weight` by name), `spacing` and `corners`, in the logical units of your platform. The text sizes of a reference are those at the default text size of the system: they still grow when the user asks for larger text. Icons, images and fonts are in `spec/brand/assets/`: copy the ones you need into your folder.
-- The test reaches the state through the interface and checks the elements and the exact texts, as every test does. Then it saves a capture named after the reference, in the mode the name says, with the device put back in light mode afterwards.
+- **The platform wins** only for what the system draws, such as permission requests, the keyboard, the status bar, standard alerts and confirmations, share sheets and system pickers; for system gestures and the system way back; for safe areas and screen sizes the reference does not show; for accessibility: larger text, what a screen reader needs, contrast, a touch area enlarged up to the minimum the system asks for; and for the system font of the platform, where the reference shows the system font of the platform it was made on.
+- Take values from the tokens before measuring a picture. Besides the four colors, `tokens.json` can hold more named colors, `text` (`size` and `weight` by name), `spacing` and `corners`, in the logical units of your platform. The text sizes of a reference are those at the default text size of the system: they still grow when the user asks for larger text. Icons, images and fonts are in `spec/brand/assets/`: copy the ones you need into your folder, before you think of an icon of the system. When it holds a set of icons and no words say which one an element shows, that is a spec question. The file the spec names as the icon of the app becomes its icon, in the form the platform asks for.
+- The test reaches the state through the interface and checks the elements and the exact texts, as every test does. Then it saves a capture named after the reference, in the mode the name says, with the device put back in light mode afterwards. A capture must come out the same on another day: no date of today in it, and no scroll bar, cursor or other thing that comes and goes.
 - Before you report, open the capture and the picture and compare them yourself, element by element. Correct what differs and run the tests again.
 - A capture leaves out what the system draws over the app, so nobody checks it there. Where there is a status bar, the app still chooses whether its text and icons are light or dark: make them readable on what is behind them, on every screen and in both modes. Before changing its colors, look at it on the running app, with a screenshot of the device, and change it only when it cannot be read.
 - A difference you could not avoid goes under `Notes` on a line that starts with `look:`, with the reference, what differs and why.

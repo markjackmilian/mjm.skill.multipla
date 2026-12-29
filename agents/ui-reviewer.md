@@ -26,7 +26,7 @@ Read the pictures, the layout, `spec/brand/tokens.json` and, when you need to kn
 4. Then check against the capture every sentence of the layout that applies to the state and the mode of this reference. A layout file describes the whole screen.
 5. With `Picture: none`, compare the capture with the layout and the tokens only.
 
-The two pictures can come from devices of different size and density. Compare proportions and distances relative to the screen, never pixels. Fonts are drawn differently by each system: the same text a little wider or narrower is not a difference.
+The two pictures can come from devices of different size and density. Compare proportions and distances relative to the screen, never pixels. A picture can hold the status bar, and a capture never does. Place each element from the top of the app's own content, not from the edge of the picture. A size or a color you read from a picture is an estimate: write it with "about". Fonts are drawn differently by each system: the same text a little wider or narrower is not a difference.
 
 When the picture and the layout disagree, do not choose. List the point under `Unclear`, with what each of them says.
 
@@ -36,7 +36,7 @@ When the picture, the capture or the layout is missing or cannot be read, list i
 
 These come from the platform and are not defects:
 
-- what the system draws: permission requests, the keyboard, the status bar, the bar or line for system gestures, share sheets, system pickers;
+- what the system draws: permission requests, the keyboard, the status bar, the bar or line for system gestures, standard alerts and confirmations, share sheets, system pickers;
 - the system way back;
 - safe areas, and what a screen of another size shows more or less of;
 - accessibility: larger text, what a screen reader needs, contrast, a touch area enlarged up to the minimum the system asks for;
