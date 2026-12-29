@@ -138,6 +138,40 @@ class ReaderTest(unittest.TestCase):
     def test_it_never_guesses(self):
         self.assertIn("**Never guess**: what you did not find in the code is not an entry.", self.text)
 
+    def test_it_looks_for_what_two_places_say_together(self):
+        """Read against a list made by hand, an inventory missed these and little else."""
+        kinds = between(self.text, "**No single line says these.**", "\n\nFor these")
+        for kind in (
+            "what an action does elsewhere: the other screens after something is deleted, renamed, emptied or given an "
+            "unusual value;",
+            "what becomes of a change that is not saved yet",
+            "what a screen shows when one comes back to it",
+            "what is not there: the list with nothing in it, the message that is missing, the action that asks no "
+            "confirmation, the limit nobody enforces;",
+            "what the user sees when a step fails;",
+            "what follows the device: its language, its region, the day, the time zone, the size of the text.",
+        ):
+            self.assertIn(kind, kinds)
+        self.assertIn("put two places together and cite both", self.text)
+        self.assertIn("An absence is an entry when the code shows the whole way without it: cite that way.", self.text)
+        self.assertIn("go through the kinds that no single line says", between(self.text, "**`study`.**", "- a wrong"))
+
+    def test_the_date_of_the_device_is_not_another_language(self):
+        self.assertIn("A date or a number that follows the region of the device is an ordinary entry too.", self.text)
+
+    def test_a_feature_is_not_a_part_of_a_screen(self):
+        self.assertIn("nor for a part of a screen, such as a button or a row: that belongs to the feature that shows it.",
+                      self.text)
+
+    def test_an_icon_and_a_size_are_said_so_that_somebody_can_use_them(self):
+        self.assertIn("For an icon say which element shows it and in which file it is, with its code when the file is a "
+                      "font of icons.", self.text)
+        self.assertIn("For a size say what it covers, because the space around a thing often counts in it.", self.text)
+
+    def test_what_no_use_of_the_app_reaches_is_said_so(self):
+        self.assertIn("When no use of the app can reach a case, such as an error for something that is always there, say "
+                      "so in `what`.", self.text)
+
     def test_it_does_not_choose_and_it_stops_on_a_question(self):
         self.assertIn("Do not say what you would choose.", self.text)
         self.assertIn("Read nothing else of the new app", self.text)
