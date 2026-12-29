@@ -696,6 +696,40 @@ class SkillsTest(unittest.TestCase):
         self.assertIn("When a scenario of the brief names a reference, a platform without a pack", dispatch)
         self.assertIn("whose contract has no `captures` gets the field", dispatch)
 
+    def test_a_measure_of_a_reviewer_is_checked_before_it_is_used(self):
+        section = self.shared("## The look of the screens", "\n## Working branch")
+        self.assertIn(
+            "A size or a color in a report is an estimate: measure it on the pixels of both pictures before it goes "
+            "back to an agent or into the words. Do the same when two reports contradict each other.", section)
+
+    def test_the_form_of_approve_is_said(self):
+        section = self.shared("## The look of the screens", "\n## Working branch")
+        self.assertIn("One command per platform: its key first, then the references with spaces between them.", section)
+
+    def test_the_words_of_a_look_leave_no_value_to_the_agents(self):
+        """Two platforms chose two greys and two sizes wherever nobody gave one."""
+        text = self.skill("feature")
+        references = text[text.index("**References.**"):text.index("Check every scenario before showing it:")]
+        for sentence in (
+            "**The words give every value an agent would otherwise choose.**",
+            "Measure sizes and colors on the pixels of the picture, in the logical units of the device, the light and "
+            "the dark mode each on its own; do not estimate them.",
+            "Open every picture there is of that screen first",
+            "Name each icon by its file in `spec/brand/assets/`, and by its code in a font of icons.",
+        ):
+            self.assertIn(sentence, references)
+
+    def test_a_scenario_leaves_nothing_to_the_device_or_the_day(self):
+        text = self.skill("feature")
+        checks = text[text.index("Check every scenario before showing it:"):text.index("Then check that the spec can be read:")]
+        for sentence in (
+            "Where a text follows the date, the language or the region of the device, a rule says so, and the scenario "
+            "states the day and the language it starts from.",
+            "Where a control can be out of use, the spec says when, and how that looks.",
+            "Where only a part of a row or of a block answers, the spec says which.",
+        ):
+            self.assertIn(sentence, checks)
+
     def test_only_what_changed_is_reviewed_again(self):
         section = self.shared("## The look of the screens", "\n## Working branch")
         self.assertIn("only the pairs whose capture or reference changed since their last review", section)

@@ -271,7 +271,54 @@ class PortSkillTest(unittest.TestCase):
         self.assertLess(self.text.index("### 3. "), self.text.index("invoke `/multipla:init`"))
 
     def test_every_doubt_is_asked(self):
-        self.assertIn("**Ask every doubt**, one at a time", self.step(3))
+        step = self.step(3)
+        self.assertIn(
+            "**Ask every doubt**, a feature at a time: its doubts in one message, each with what the old app does and "
+            "the answer you propose.", step)
+        self.assertIn("Take no answer for granted", step)
+        self.assertIn("When an area was read on its own, a doubt can be answered by an entry of another area: look "
+                      "there first.", step)
+
+    def test_what_the_session_decides_by_itself_is_told(self):
+        self.assertIn("An entry decided by what the user said of another one is told to the user too, with the answer "
+                      "it follows from.", self.step(3))
+        self.assertIn("Say which kinds of device the old app runs on and the new one leaves out, such as tablets.",
+                      self.step(3))
+
+    def test_the_pictures_show_one_day(self):
+        self.assertIn("**one day**, when a screen shows the date: write it under `Shows`, because the scenario states it",
+                      self.step(4))
+
+    def test_an_asset_reaches_words(self):
+        """An icon kept in the brand folder and named by nobody was replaced by one of the system."""
+        self.assertIn("An asset no words name is used by nobody: name the file of the icon of the app in "
+                      "`spec/product.md`", self.step(5))
+        look = between(self.step(6), "- **Look** has", "\n- ")
+        self.assertIn("Each icon is named by its file in `spec/brand/assets/`, and by its code in a font of icons", look)
+
+    def test_the_words_of_a_look_are_measured(self):
+        look = between(self.step(6), "- **Look** has", "\n- ")
+        self.assertIn("The sizes and the colors are measured on the pictures, as **References** of `/multipla:feature` "
+                      "says, and not taken from an entry", look)
+        self.assertIn("What the user decided against a picture is written here too", look)
+
+    def test_a_decision_that_rested_on_a_wrong_fact_is_asked_again(self):
+        self.assertIn(
+            "For each correction say the decision, what the old app was said to do and what it does, and ask again, "
+            "also for the decisions on other entries that rested on it.", self.step(6))
+
+    def test_what_nobody_reaches_is_dropped_and_wording_is_copied(self):
+        step = self.step(6)
+        self.assertIn("An entry no use of the app can reach is proposed as one to drop, and gets no scenario.", step)
+        self.assertIn("copied from the entry of that screen, letter by letter", step)
+
+    def test_an_open_question_is_one_nobody_answered(self):
+        self.assertIn("- **Open questions**: what neither the entries nor an answer of the user settle, each with the "
+                      "answer you propose.", self.step(6))
+
+    def test_nobody_supposes_the_app_is_in_a_store(self):
+        self.assertIn("Ask whether the old app is in a store. When it is, say that the new one cannot take its place",
+                      self.step(5))
 
     def test_a_decision_on_a_feature_leaves_what_was_decided(self):
         self.assertIn(
@@ -350,10 +397,10 @@ class PortSkillTest(unittest.TestCase):
     def test_the_commit_before_feature_is_said_once(self):
         rules = between(self.text, "## Rules", "## The map")
         self.assertIn(
-            "7. **Commit `port/` before you call `/multipla:feature`**, which starts from a clean repository: "
+            "7. **Commit `port/` before you call `/multipla:feature` or `/multipla:fix`**, which start from a clean repository: "
             "`chore: inventory of the old app`, unless a step gives another message.", rules,
         )
-        self.assertEqual(self.text.count("starts from a clean repository"), 1)
+        self.assertEqual(self.text.count("from a clean repository"), 1)
         self.assertEqual(self.text.count("`chore: inventory of the old app`"), 1)
         step = self.step(6)
         for order in ("commit `port`, then take it to `/multipla:feature` as a change",
@@ -378,7 +425,7 @@ class PortSkillTest(unittest.TestCase):
         look = between(self.step(6), "- **Look** has", "\n- ")
         self.assertIn(
             "When other screens of the app have references and this one has no picture, it gets a "
-            "`reconstructed` row, described from the code.", look,
+            "`reconstructed` row, with the words of the reader: the `Describe` line of its brief names the screen.", look,
         )
 
     def test_a_reader_can_be_given_files_and_get_back_what_was_left_out(self):
@@ -514,8 +561,14 @@ class OtherSkillsTest(unittest.TestCase):
     def test_feature_starts_from_a_draft_and_still_asks_for_approval(self):
         text = between(read("skills", "feature", "SKILL.md"), "**A draft handed over by `/multipla:port`.**", "\n\n")
         self.assertIn(
-            "ask the user its open questions, one at a time, without looking them up again, "
-            "because the old app does not settle them; then ask what the checks of step 3 find unclear.", text,
+            "ask the user its open questions, all in one message and each with the answer you propose, without "
+            "looking them up again, because the old app does not settle them; leave out what the draft already "
+            "answers.", text,
+        )
+        self.assertIn(
+            "Write the answers in the draft at once, in the rule, the scenario or the layout they decide and in "
+            "place of the question, and commit it as `chore: answers on <feature>`: a later session knows only what "
+            "is written. Then ask what the checks of step 3 find unclear.", text,
         )
         self.assertIn(
             "When the spec already holds scenarios of the draft, the change was interrupted: compare the spec "
