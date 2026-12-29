@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -86,6 +88,91 @@ class PlatformTemplatesTest(unittest.TestCase):
     def test_the_first_android_screen_stays_clear_of_the_system_bars(self):
         activity = s.TEMPLATES / "android/app/src/main/java/__PACKAGE_PATH__/MainActivity.kt"
         self.assertIn("safeDrawingPadding()", activity.read_text(encoding="utf-8"))
+
+
+class SomeTestsOnlyTest(unittest.TestCase):
+    """run-tests.sh with scenario IDs, on tools that only write down how they were called."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.base = Path(temporary.name).resolve()
+
+    def tool(self, path, body=""):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('#!/bin/bash\nprintf \'%%s\\n\' "$@" >> "%s/called"\n%s' % (self.base, body))
+        path.chmod(0o755)
+
+    def run_script(self, folder, *ids):
+        called = self.base / "called"
+        if called.exists():
+            called.unlink()
+        run = subprocess.run(
+            ["/bin/bash", str(folder / "run-tests.sh")] + list(ids), stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, universal_newlines=True,
+            env=dict(os.environ, PATH="%s:/usr/bin:/bin" % (self.base / "bin"), ANDROID_HOME=str(self.base / "sdk")),
+        )
+        return run, called.read_text().splitlines() if called.exists() else []
+
+    def copy(self, key):
+        folder = self.base / key
+        shutil.copytree(str(s.TEMPLATES / key), str(folder))
+        return folder
+
+    def check(self, folder, chosen):
+        """`chosen` gives the arguments that choose tests among those of a call."""
+        run, called = self.run_script(folder)
+        self.assertEqual((run.returncode, chosen(called)), (0, []), run.stdout)
+        run, called = self.run_script(folder, "SC-002", "SC-010")
+        self.assertEqual(run.returncode, 0, run.stdout)
+        some = chosen(called)
+        kept = folder / "build" / "kept"
+        kept.write_text("")
+        for unknown in (["SC-099"], ["SC-002", "SC-099"], ["SC-01"], ["sc002"], ["--help"]):
+            run, called = self.run_script(folder, *unknown)
+            self.assertEqual((run.returncode, called), (2, []), unknown)
+            self.assertIn("no test for %s" % unknown[-1], run.stdout)
+        return some
+
+    def test_ios(self):
+        folder = self.copy("ios")
+        for name in ("xcodegen", "xcodebuild", "xcrun"):
+            self.tool(self.base / "bin" / name)
+        (folder / "UITests" / "ItemsUITests.swift").write_text(
+            "import XCTest\n\nprivate struct Row {\n    class func make() {}\n}\n\n"
+            "@MainActor final class ItemsUITests: XCTestCase {\n"
+            "    override class func setUp() {}\n"
+            "    @MainActor func test_SC002_addItem() throws {\n    }\n"
+            "    func test_SC003_other() {}\n}\n\n"
+            "extension ItemsUITests {\n    func test_SC010_long() async throws {}\n}\n")
+        some = self.check(folder, lambda called: [word for word in called if word.startswith("-only-testing")])
+        self.assertEqual(some, [
+            "-only-testing:__APP_TARGET__UITests/ItemsUITests/test_SC002_addItem",
+            "-only-testing:__APP_TARGET__UITests/ItemsUITests/test_SC010_long",
+        ])
+
+    def test_android(self):
+        folder = self.copy("android")
+        self.tool(folder / "gradlew")
+        self.tool(self.base / "sdk" / "platform-tools" / "adb",
+                  'case "$*" in devices) printf "emulator-5554\\tdevice\\n";; *) echo 1;; esac\n')
+        tests = folder / "app/src/androidTest/java/__PACKAGE_PATH__"
+        (tests / "ItemsTest.kt").write_text(
+            "package com.example.app\n\nprivate data class Row(val name: String)\n\n"
+            "@RunWith(AndroidJUnit4::class)\nclass ItemsTest {\n"
+            "    @Test\n    fun sc002_addItem() {\n    }\n    @Test fun sc003_other() = Unit\n}\n")
+        (tests / "LongTest.kt").write_text(
+            "package com.example.app.long\n\nclass LongTest {\n    @Test\n    fun sc010_long() {}\n}\n")
+        some = self.check(folder, lambda called: [word for word in called if word.startswith("-P")])
+        self.assertEqual(some, [
+            "-Pandroid.testInstrumentationRunnerArguments.class="
+            "com.example.app.ItemsTest#sc002_addItem,com.example.app.long.LongTest#sc010_long",
+        ])
+
+    def test_the_conventions_and_the_agents_name_it(self):
+        for key in s.PLATFORM_FIELDS:
+            text = (s.TEMPLATES / key / "CLAUDE.md").read_text(encoding="utf-8")
+            self.assertIn("`./run-tests.sh SC-014 SC-015`", text, key)
 
 
 class PlaceholdersTest(unittest.TestCase):

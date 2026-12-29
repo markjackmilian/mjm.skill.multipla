@@ -9,6 +9,8 @@ This folder is the iOS app of a multipla repository. The functional spec in
 - Run the tests only with `./run-tests.sh`. It regenerates the project, runs
   XCUITest on the "__IOS_SIMULATOR__" simulator and writes
   `build/test-results.json`. The full log is `build/xcodebuild.log`.
+  `./run-tests.sh SC-014 SC-015` runs only the tests of those scenarios; the
+  others then count as not run.
 - One UI test per scenario, named `test_SC<nnn>_<summary>`, for example
   `test_SC002_addItem`.
 - Every identifier written in backticks in the spec is an

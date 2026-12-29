@@ -33,7 +33,7 @@ Your platform has no pack: the plugin ships no template and no conventions for i
 
 Every platform also keeps these, whatever it is built with:
 
-- `run-tests.sh` in your folder, executable. It works from any directory, asks nothing, deletes the outcomes and logs of the earlier run, builds the app, runs every acceptance test, writes the outcomes and the logs where the contract says, and exits with a code other than 0 when the build or a test fails.
+- `run-tests.sh` in your folder, executable. It works from any directory, asks nothing, deletes the outcomes and logs of the earlier run, builds the app, runs every acceptance test, writes the outcomes and the logs where the contract says, and exits with a code other than 0 when the build or a test fails. Where the test tool can choose tests, `./run-tests.sh SC-014 SC-015` runs only those of the scenarios it names; nothing but you relies on it.
 - One acceptance test per scenario, with the scenario ID in its name, at the start of a word: `test_SC001_launch`, `sc001_launch`, `TestSC001Launch` or, where the name of a test is a sentence, `SC-001 the app launches`. The outcomes report each test under the name it has in the source.
 - `CLAUDE.md` in your folder, with the conventions of this project.
 - A `.gitignore` that keeps build output, outcomes, logs and captures out of git.
@@ -90,7 +90,7 @@ Do this only when the brief says `Bootstrap: yes`. If your folder already holds 
 6. When you settled something the next run must know, such as a way to find an element or a rule of the project's structure, add it to `CLAUDE.md` below the last line.
 7. Send the report.
 
-`./run-tests.sh` can take many minutes. Run it in the background and wait for it to finish; a foreground command is cut off after 10 minutes. Never send your report while a test run is still in progress: check on it until it has finished.
+`./run-tests.sh` can take many minutes. Run it in the background and wait for it to finish; a foreground command is cut off after 10 minutes. While you work, run only the tests you are working on: `./run-tests.sh SC-014 SC-015`. When the script of this project takes no IDs, run it whole. Before you report, run it once without IDs: a run replaces the outcomes and the captures of the one before, so after a run of a few tests all the others count as not run. Never send your report while a test run is still in progress: check on it until it has finished.
 
 ## Tests
 

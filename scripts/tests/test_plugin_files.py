@@ -294,6 +294,17 @@ class AgentsTest(unittest.TestCase):
             self.assertIn("the test hands them to the app when it starts it", tests, name)
             self.assertIn("A screen that shows one of them where the spec does not say so is a spec question.", tests, name)
 
+    def test_the_whole_suite_runs_once_before_the_report(self):
+        """An iPhone suite of 120 tests took 47 minutes, and ran whole for every correction."""
+        for name in self.REPORT_HEADINGS:
+            text = self.agent(name)
+            cycle = text[text.index("## Work cycle"):text.index("## Tests")]
+            self.assertIn(
+                "While you work, run only the tests you are working on: `./run-tests.sh SC-014 SC-015`. When the "
+                "script of this project takes no IDs, run it whole. Before you report, run it once without IDs: "
+                "a run replaces the outcomes and the captures of the one before, so after a run of a few tests "
+                "all the others count as not run.", cycle, name)
+
     def test_a_capture_is_the_same_on_another_day(self):
         self.assertIn(
             "A capture must come out the same on another day: no date of today in it, and no scroll bar, cursor or "

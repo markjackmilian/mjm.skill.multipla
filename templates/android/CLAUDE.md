@@ -10,7 +10,8 @@ is built.
 - Run the tests only with `./run-tests.sh`. It starts the "__ANDROID_AVD__"
   emulator when none is running, runs the instrumented Compose UI tests and
   leaves JUnit XML in `app/build/outputs/androidTest-results/`. The full log
-  is `build/gradle-test.log`.
+  is `build/gradle-test.log`. `./run-tests.sh SC-014 SC-015` runs only the tests
+  of those scenarios; the others then count as not run.
 - One UI test per scenario, named `sc<nnn>_<summary>`, for example
   `sc002_addItem`, annotated with `@Test`.
 - Every identifier written in backticks in the spec is a `Modifier.testTag`.

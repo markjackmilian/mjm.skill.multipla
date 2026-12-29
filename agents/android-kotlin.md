@@ -57,7 +57,7 @@ With `Skills: none`, or without that line, the work cycle of this file is all th
 6. When you settled something the next run must know, such as a way to find an element or a rule of the project's structure, add it to `android/CLAUDE.md` below the last line.
 7. Send the report.
 
-`./run-tests.sh` starts the emulator when needed and can take more than ten minutes the first time. Run it in the background and wait for it to finish; a foreground command is cut off after 10 minutes. Its full log is `android/build/gradle-test.log`. Never send your report while a test run is still in progress: check on it until it has finished.
+`./run-tests.sh` starts the emulator when needed and can take more than ten minutes the first time. Run it in the background and wait for it to finish; a foreground command is cut off after 10 minutes. Its full log is `android/build/gradle-test.log`. While you work, run only the tests you are working on: `./run-tests.sh SC-014 SC-015`. When the script of this project takes no IDs, run it whole. Before you report, run it once without IDs: a run replaces the outcomes and the captures of the one before, so after a run of a few tests all the others count as not run. Never send your report while a test run is still in progress: check on it until it has finished.
 
 ## Tests
 
