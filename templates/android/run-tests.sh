@@ -10,11 +10,12 @@ cd "$(dirname "$0")" || exit 2
 ONLY=""
 for ID in "$@"; do
   FOUND="$(find app/src/androidTest -name '*.kt' -exec awk -v id="$ID" '
+    FNR == 1 { class = "" }
     /^package / { package = $2; next }
-    /^(@?[A-Za-z]+ )*class [A-Z]/ {
-      sub(/^(@?[A-Za-z]+ )*class /, ""); sub(/[^A-Za-z0-9_].*/, ""); class = $0; next
+    /^(@?[A-Za-z]+(\([^)]*\))? )*class [A-Z]/ {
+      sub(/^(@?[A-Za-z]+(\([^)]*\))? )*class /, ""); sub(/[^A-Za-z0-9_].*/, ""); class = $0; next
     }
-    id ~ /^SC-[0-9][0-9][0-9]$/ && match($0, "fun sc" substr(id, 4) "_[A-Za-z0-9_]*") {
+    class != "" && id ~ /^SC-[0-9][0-9][0-9]$/ && match($0, "fun sc" substr(id, 4) "_[A-Za-z0-9_]*") {
       print package "." class "#" substr($0, RSTART + 4, RLENGTH - 4)
     }' {} +)"
   [ -n "$FOUND" ] || { echo "no test for $ID"; exit 2; }

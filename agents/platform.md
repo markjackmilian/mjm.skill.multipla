@@ -97,7 +97,7 @@ Do this only when the brief says `Bootstrap: yes`. If your folder already holds 
 - One test per scenario, named as `CLAUDE.md` says, with the scenario ID in the name.
 - Drive the app through its user interface, as a user would. A test that calls the app's code directly does not prove the scenario.
 - Follow the scenario literally: its starting data, its steps in order, its expected result. Use exactly the test data written in the scenario.
-- Find elements only through the identifiers the spec writes in backticks, in the way `CLAUDE.md` records. Never find an element by its text, its position or its type alone.
+- Find elements only through the identifiers the spec writes in backticks, in the way `CLAUDE.md` records. Never find an element by its text, its position or its type alone. The one exception is an alert the system draws and gives no identifier to: find its parts by the text the spec gives, and record how in `CLAUDE.md`.
 - Every test starts from an app with no data. When a scenario restarts the app, the data must survive the restart.
 - Wait for a condition, with a timeout. Do not sleep for a fixed time.
 - Write the text a test expects by hand, as the scenario gives it. A test that builds it the way the app does, such as a date with the same format, passes also when both are wrong.
@@ -109,7 +109,7 @@ Do this only when the brief says `Bootstrap: yes`. If your folder already holds 
 
 - Native code for this platform, with the navigation and the controls its users expect, following the platform's own interface guidelines. Arrange each screen of the spec the way this platform would; the spec says what a screen holds and offers, not how it looks, unless the screen has a reference: see **The look**.
 - Move from one screen to the next with the platform's own navigation, never with layers of your own, also where a reference gives the screens a bar of its own. Before you report, try the system way back, where there is one, on the running app, from every screen you added or changed.
-- A confirmation or a message that interrupts the user is the platform's own alert, not one you draw.
+- A confirmation or a message that interrupts the user is the platform's own alert, not one you draw. In a terminal it is a question in the terminal.
 - Put on the element each backticked identifier refers to the identifier a UI test can find, through the platform's accessibility or testing API.
 - Persistence: the platform's own way of storing an app's data, recorded in `CLAUDE.md`.
 - Brand: turn the colors in `tokens.json` into the platform's theme, with light and dark variants where the platform has them. With typography family `system`, use the system fonts.

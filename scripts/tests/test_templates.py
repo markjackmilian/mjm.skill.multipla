@@ -126,12 +126,13 @@ class SomeTestsOnlyTest(unittest.TestCase):
         run, called = self.run_script(folder, "SC-002", "SC-010")
         self.assertEqual(run.returncode, 0, run.stdout)
         some = chosen(called)
-        kept = folder / "build" / "kept"
+        kept = folder / "build" / "captures" / "kept"
         kept.write_text("")
         for unknown in (["SC-099"], ["SC-002", "SC-099"], ["SC-01"], ["sc002"], ["--help"]):
             run, called = self.run_script(folder, *unknown)
             self.assertEqual((run.returncode, called), (2, []), unknown)
             self.assertIn("no test for %s" % unknown[-1], run.stdout)
+            self.assertTrue(kept.exists(), "a refused run deletes nothing")
         return some
 
     def test_ios(self):
@@ -144,7 +145,8 @@ class SomeTestsOnlyTest(unittest.TestCase):
             "    override class func setUp() {}\n"
             "    @MainActor func test_SC002_addItem() throws {\n    }\n"
             "    func test_SC003_other() {}\n}\n\n"
-            "extension ItemsUITests {\n    func test_SC010_long() async throws {}\n}\n")
+            "@available(iOS 17.0, *) extension ItemsUITests {\n    func test_SC010_long() async throws {}\n}\n")
+        (folder / "UITests" / "Loose.swift").write_text("func test_SC099_ofNoClass() {}\n")
         some = self.check(folder, lambda called: [word for word in called if word.startswith("-only-testing")])
         self.assertEqual(some, [
             "-only-testing:__APP_TARGET__UITests/ItemsUITests/test_SC002_addItem",
@@ -162,14 +164,16 @@ class SomeTestsOnlyTest(unittest.TestCase):
             "@RunWith(AndroidJUnit4::class)\nclass ItemsTest {\n"
             "    @Test\n    fun sc002_addItem() {\n    }\n    @Test fun sc003_other() = Unit\n}\n")
         (tests / "LongTest.kt").write_text(
-            "package com.example.app.long\n\nclass LongTest {\n    @Test\n    fun sc010_long() {}\n}\n")
+            "package com.example.app.long\n\n@RunWith(AndroidJUnit4::class) class LongTest {\n"
+            "    @Test\n    fun sc010_long() {}\n}\n")
+        (tests / "Loose.kt").write_text("package com.example.app\n\nfun sc099_ofNoClass() {}\n")
         some = self.check(folder, lambda called: [word for word in called if word.startswith("-P")])
         self.assertEqual(some, [
             "-Pandroid.testInstrumentationRunnerArguments.class="
             "com.example.app.ItemsTest#sc002_addItem,com.example.app.long.LongTest#sc010_long",
         ])
 
-    def test_the_conventions_and_the_agents_name_it(self):
+    def test_the_conventions_name_it(self):
         for key in s.PLATFORM_FIELDS:
             text = (s.TEMPLATES / key / "CLAUDE.md").read_text(encoding="utf-8")
             self.assertIn("`./run-tests.sh SC-014 SC-015`", text, key)

@@ -28,7 +28,7 @@ Read the pictures, the layout, `spec/brand/tokens.json` and, when you need to kn
 
 The two pictures can come from devices of different size and density. Compare proportions and distances relative to the screen, never pixels. A picture can hold the status bar, and a capture never does. Place each element from the top of the app's own content, not from the edge of the picture. A size or a color you read from a picture is an estimate: write it with "about". Fonts are drawn differently by each system: the same text a little wider or narrower is not a difference.
 
-When the picture and the layout disagree, do not choose. List the point under `Unclear`, with what each of them says.
+When the picture and the layout disagree, do not choose. List the point under `Unclear`, with what each of them says. A difference the layout itself names is settled: list it under `Allowed`.
 
 When the picture, the capture or the layout is missing or cannot be read, list it under `Unclear` and give the verdict "not compared". Never guess what a file you could not open shows. `Picture: none` is not a missing file.
 

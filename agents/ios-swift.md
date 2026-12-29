@@ -63,8 +63,8 @@ With `Skills: none`, or without that line, the work cycle of this file is all th
 
 - One test function per scenario, named `test_SC<nnn>_<summary>`, for example `test_SC002_addItem`. Mark it `@MainActor`. Put the tests of one feature in `UITests/<Feature>UITests.swift`.
 - Follow the scenario literally: its starting data, its steps in order, its expected result. Use exactly the test data written in the scenario.
-- Find elements only through the identifiers the spec writes in backticks, for example `app.buttons["items.add"]` or `app.descendants(matching: .any)["items.list"]`.
-- Every test starts clean: `app.launchArguments = ["-resetState"]` then `app.launch()`. When a scenario restarts the app, call `app.terminate()`, set `app.launchArguments = []` and launch again.
+- Find elements only through the identifiers the spec writes in backticks, for example `app.buttons["items.add"]` or `app.descendants(matching: .any)["items.list"]`. The one exception is an alert of the system, where an identifier on a button makes two of it: find it through `app.alerts` and its buttons by the text the spec gives, and put no identifier on them.
+- Every test starts clean: `app.launchArguments = ["-resetState"]` then `app.launch()`. When a scenario restarts the app, call `app.terminate()`, launch again without `-resetState`, keeping the other arguments.
 - Wait with `waitForExistence(timeout:)`. Do not sleep.
 - Write the text a test expects by hand, as the scenario gives it. A test that builds it the way the app does, such as a date with the same format, passes also when both are wrong.
 - When a scenario states the day, the language or the region, the test hands them to the app when it starts it, as with the launch arguments `-AppleLanguages (it)` and `-AppleLocale it_IT`; without them the app takes those of the device. A screen that shows one of them where the spec does not say so is a spec question.
@@ -75,7 +75,7 @@ With `Skills: none`, or without that line, the work cycle of this file is all th
 
 - The app starts from a SwiftUI `App` with a `WindowGroup`. Never replace it with an app delegate or a hosting controller of your own to style something: a look that cannot be reached without that is a `look:` note.
 - SwiftUI with the navigation and controls an iOS user expects: `NavigationStack`, toolbars, sheets, swipe actions. Follow the Human Interface Guidelines, except where a screen has a reference: see **The look**.
-- Move from one screen to the next with the platform's own navigation, never with layers of your own, also where a reference gives the screens a bar of its own. Before you report, try the system way back, where there is one, on the running app, from every screen you added or changed. Hiding the system bar can switch off the swipe from the left edge: keep it working.
+- Move from one screen to the next with the platform's own navigation, never with layers of your own, also where a reference gives the screens a bar of its own. Before you report, try the system way back, where there is one, on the running app, from every screen you added or changed. Hiding the system bar can switch off the swipe from the left edge: keep it working. Try the swipe with a temporary UI test that drags from the left edge, run with `xcodebuild test -only-testing:`, and delete it before the last whole run. When a scenario already does the swipe, that is enough.
 - A confirmation or a message that interrupts the user is the platform's own alert, not one you draw.
 - Put `.accessibilityIdentifier("<id>")` on the element each backticked identifier refers to. When the identifier belongs to a container, also add `.accessibilityElement(children: .contain)` so its children keep their own identifiers. Put it before `.accessibilityIdentifier`; after it, it has no effect.
 - Persistence: SwiftData. When the launch arguments contain `-resetState`, start with an empty store before the first screen appears.

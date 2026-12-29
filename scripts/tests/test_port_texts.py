@@ -164,6 +164,7 @@ class ReaderTest(unittest.TestCase):
                       self.text)
 
     def test_an_icon_and_a_size_are_said_so_that_somebody_can_use_them(self):
+        self.assertIn("No class, function or file names, apart from the file of an icon.", self.text)
         self.assertIn("For an icon say which element shows it and in which file it is, with its code when the file is a "
                       "font of icons.", self.text)
         self.assertIn("For a size say what it covers, because the space around a thing often counts in it.", self.text)
@@ -291,14 +292,17 @@ class PortSkillTest(unittest.TestCase):
 
     def test_an_asset_reaches_words(self):
         """An icon kept in the brand folder and named by nobody was replaced by one of the system."""
+        step = self.step(5)
         self.assertIn("An asset no words name is used by nobody: name the file of the icon of the app in "
-                      "`spec/product.md`", self.step(5))
+                      "`spec/product.md` now, and each of the others in the layout of its screen, when the draft of that "
+                      "feature is written.", step)
+        self.assertIn("Complete the tokens and the assets now: a token that changes later", step)
         look = between(self.step(6), "- **Look** has", "\n- ")
         self.assertIn("Each icon is named by its file in `spec/brand/assets/`, and by its code in a font of icons", look)
 
     def test_the_words_of_a_look_are_measured(self):
         look = between(self.step(6), "- **Look** has", "\n- ")
-        self.assertIn("The sizes and the colors are measured on the pictures, as **References** of `/multipla:feature` "
+        self.assertIn("Where there is a picture, the sizes and the colors are measured on it, as **References** of `/multipla:feature` "
                       "says, and not taken from an entry", look)
         self.assertIn("What the user decided against a picture is written here too", look)
 
@@ -567,8 +571,8 @@ class OtherSkillsTest(unittest.TestCase):
         )
         self.assertIn(
             "Write the answers in the draft at once, in the rule, the scenario or the layout they decide and in "
-            "place of the question, and commit it as `chore: answers on <feature>`: a later session knows only what "
-            "is written. Then ask what the checks of step 3 find unclear.", text,
+            "place of the question, keep the heading with `none` under it, and commit it as `chore: answers on "
+            "<feature>`: a later session knows only what is written. Then ask what the checks of step 3 find unclear.", text,
         )
         self.assertIn(
             "When the spec already holds scenarios of the draft, the change was interrupted: compare the spec "
@@ -582,6 +586,12 @@ class OtherSkillsTest(unittest.TestCase):
         self.assertIn("never enter the spec", text)
         self.assertIn("The approval of step 4 is asked as always", text)
         self.assertIn("put that line in every brief of step 5", text)
+
+    def test_feature_measures_the_pictures_of_later_states_too(self):
+        """Tokens guessed by eye, with the picture there, made approved looks lapse."""
+        text = between(read("skills", "feature", "SKILL.md"), "**A draft handed over by `/multipla:port`.**", "\n\n")
+        self.assertIn("The pictures of states built later are in `port/references/`: open them too before you give a "
+                      "color or a size.", text)
 
     def test_feature_asks_the_old_app_before_the_user_while_a_port_is_open(self):
         text = between(read("skills", "feature", "SKILL.md"), "Collect all questions", "\n\n")

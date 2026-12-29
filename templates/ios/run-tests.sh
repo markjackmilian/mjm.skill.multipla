@@ -9,10 +9,11 @@ cd "$(dirname "$0")" || exit 2
 ONLY=()
 for ID in "$@"; do
   FOUND="$(find UITests -name '*.swift' -exec awk -v id="$ID" '
-    /^(@?[A-Za-z]+ )*(class|extension) [A-Z]/ {
-      sub(/^(@?[A-Za-z]+ )*(class|extension) /, ""); sub(/[^A-Za-z0-9_].*/, ""); class = $0; next
+    FNR == 1 { class = "" }
+    /^(@?[A-Za-z]+(\([^)]*\))? )*(class|extension) [A-Z]/ {
+      sub(/^(@?[A-Za-z]+(\([^)]*\))? )*(class|extension) /, ""); sub(/[^A-Za-z0-9_].*/, ""); class = $0; next
     }
-    id ~ /^SC-[0-9][0-9][0-9]$/ && match($0, "func test_SC" substr(id, 4) "_[A-Za-z0-9_]*") {
+    class != "" && id ~ /^SC-[0-9][0-9][0-9]$/ && match($0, "func test_SC" substr(id, 4) "_[A-Za-z0-9_]*") {
       print class "/" substr($0, RSTART + 5, RLENGTH - 5)
     }' {} +)"
   [ -n "$FOUND" ] || { echo "no test for $ID"; exit 2; }

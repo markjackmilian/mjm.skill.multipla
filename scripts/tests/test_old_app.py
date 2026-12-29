@@ -368,6 +368,15 @@ class NothingRunsTest(OldAppCase):
         self.assertEqual(o.uncommitted(self.old), [])
         self.assertEqual(o.uncommitted(self.old / "lib"), [])
 
+    def test_a_folder_typed_in_another_case_is_the_same_folder(self):
+        self.commit()
+        typed = self.base / "OLD"
+        if not typed.exists():
+            self.skipTest("this file system tells OLD from old")
+        self.assertEqual(o.commit_of(typed), o.commit_of(self.old))
+        self.assertIsNotNone(o.commit_of(typed))
+        self.assertEqual(o.uncommitted(typed), [])
+
     def test_a_repository_the_old_app_never_added_is_new_file_by_file(self):
         self.commit()
         inner = self.old / "shared"

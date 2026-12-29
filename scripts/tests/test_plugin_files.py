@@ -275,6 +275,26 @@ class AgentsTest(unittest.TestCase):
                 self.code_section(name), name)
             self.assertIn("standard alerts and confirmations, share sheets and system pickers", self.look_section(name))
 
+    def test_an_alert_of_the_system_is_found_without_an_identifier(self):
+        """On an iPhone an identifier on a button of the alert makes two of it."""
+        self.assertIn("find it through `app.alerts` and its buttons by the text the spec gives, and put no identifier "
+                      "on them.", self.agent("ios-swift"))
+        text = self.agent("platform")
+        self.assertIn("The one exception is an alert the system draws and gives no identifier to", text)
+        self.assertIn("In a terminal it is a question in the terminal.", text)
+
+    def test_the_ios_agent_can_try_the_swipe(self):
+        code = self.code_section("ios-swift")
+        self.assertIn("Try the swipe with a temporary UI test that drags from the left edge", code)
+        self.assertIn("delete it before the last whole run. When a scenario already does the swipe, that is enough.", code)
+
+    def test_a_restart_keeps_the_language_and_the_day(self):
+        self.assertIn("launch again without `-resetState`, keeping the other arguments.", self.agent("ios-swift"))
+
+    def test_a_difference_the_words_name_is_settled(self):
+        self.assertIn("A difference the layout itself names is settled: list it under `Allowed`.",
+                      self.agent(p.REVIEWER_AGENT))
+
     def test_the_output_of_a_command_stays_in_the_folder(self):
         for name in self.REPORT_HEADINGS:
             self.assertIn(
@@ -701,6 +721,24 @@ class SkillsTest(unittest.TestCase):
         self.assertIn(
             "A size or a color in a report is an estimate: measure it on the pixels of both pictures before it goes "
             "back to an agent or into the words. Do the same when two reports contradict each other.", section)
+        self.assertIn("Without a picture, measure the capture against the words.", section)
+        self.assertIn("<the defects, with the values you measured in place of the estimates>", section)
+
+    def test_a_difference_the_user_already_decided_is_not_asked_again(self):
+        section = self.shared("## The look of the screens", "\n## Working branch")
+        self.assertIn("When the words themselves say that the picture differs there, the user has already answered: the "
+                      "words hold, the picture stays, and nothing is asked.", section)
+
+    def test_the_user_hears_what_the_session_decided(self):
+        text = self.skill("feature")
+        approval = text[text.index("### 4. Approval"):text.index("### 5. ")]
+        self.assertIn("With the diff, list in plain words every rule, text and default that you decided and the user "
+                      "did not say.", approval)
+        self.assertIn("ask the user to look at the icon of the app on each device", text[text.index("### 8. Summary"):])
+
+    def test_a_fix_leaves_nothing_to_the_day_either(self):
+        self.assertIn("Where a text follows the date, the language or the region of the device, state the day and the "
+                      "language it starts from.", self.skill("fix"))
 
     def test_the_form_of_approve_is_said(self):
         section = self.shared("## The look of the screens", "\n## Working branch")

@@ -118,8 +118,12 @@ def listed(old: Path, *options: str) -> Optional[List[str]]:
     work on another folder: what it says is not about this one.
     """
     top = git(old, "rev-parse", "--show-toplevel")
-    root = Path(top[0].rstrip("\n")).resolve() if top else None
-    if root is None or (root != old.resolve() and root not in old.resolve().parents):
+    here = old.resolve()
+    try:
+        # As folders and not as text: the same one can be written in another case.
+        if not top or not any(os.path.samefile(top[0].rstrip("\n"), str(place)) for place in [here] + list(here.parents)):
+            return None
+    except OSError:
         return None
     names = git(old, "ls-files", "-z", *options)
     return names and [name for name in names if not name.startswith(("./", "../"))]
